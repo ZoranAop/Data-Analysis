@@ -68,10 +68,10 @@ class IndicatorSystem:
 
 
 if __name__ == "__main__":
-    sys = IndicatorSystem()
-    sys.register(Indicator("GMV", IndicatorKind.RESULT, [ValueLevel.DESCRIBE, ValueLevel.EXPLAIN], "总成交金额"))
-    sys.register(Indicator("UV", IndicatorKind.PROCESS, [ValueLevel.DESCRIBE], "访客数"))
-    sys.register(Indicator("转化率", IndicatorKind.PROCESS, [ValueLevel.EXPLAIN], "UV→下单转化"))
-    sys.link("GMV", "UV")
-    sys.link("GMV", "转化率")
-    print(sys.describe())
+    system = IndicatorSystem()
+    system.register(Indicator("GMV", IndicatorKind.RESULT, [ValueLevel.DESCRIBE, ValueLevel.EXPLAIN], "总成交金额"))
+    system.register(Indicator("UV", IndicatorKind.PROCESS, [ValueLevel.DESCRIBE], "访客数"))
+    system.register(Indicator("转化率", IndicatorKind.PROCESS, [ValueLevel.EXPLAIN], "UV→下单转化"))
+    system.link("GMV", "UV")
+    system.link("GMV", "转化率")
+    print(system.describe())

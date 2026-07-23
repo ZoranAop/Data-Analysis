@@ -45,11 +45,12 @@ class DataFactoryPipeline:
 
 # ----------------------------- M3 数据分析 -----------------------------
 class AnalysisStage(str, Enum):
-    PREPARE = "prepare"        # 数据准备
+    QUESTION = "question"    # 提出商业问题
+    PREPARE = "prepare"      # 数据准备
     UNDERSTAND = "understand"  # 数据理解
-    MODEL = "model"            # 模型建立
-    EVALUATE = "evaluate"      # 模型评估
-    DEPLOY = "deploy"          # 模型应用
+    MODEL = "model"          # 模型建立
+    EVALUATE = "evaluate"    # 模型评估
+    DEPLOY = "deploy"        # 模型应用（部署）
 
 
 @dataclass
