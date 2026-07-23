@@ -1,0 +1,6 @@
+# 参考实现仅依赖 Python 标准库，无需第三方包即可运行：
+#   python examples/anomaly_attribution_demo.py
+#
+# 如需将机制接入真实数据平台（pandas / spark / 数仓），可取消注释：
+# pandas>=1.5
+# numpy>=1.23
