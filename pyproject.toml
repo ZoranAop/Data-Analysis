@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "data-mechanisms"
+version = "1.2.0"
+description = "企业级数据处理机制参考实现：主数据 / 数据治理 / 异动归因 / 指标体系"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+authors = [{ name = "ZoranAop" }]
+keywords = ["data-governance", "master-data", "anomaly-attribution", "indicator-system"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Database",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+real = ["pandas>=1.5", "numpy>=1.23"]
+
+[project.urls]
+Repository = "https://github.com/ZoranAop/Data-Analysis"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

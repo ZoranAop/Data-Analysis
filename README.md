@@ -85,12 +85,15 @@ graph TD
 ## 四、目录结构
 
 ```
-enterprise-data-processing-mechanisms/
+Data-Analysis/
 ├── README.md                      # 本文件：总览、框架、机制映射
+├── pyproject.toml                 # 包配置（可 pip install -e . 安装）
+├── LICENSE                        # MIT
+├── requirements.txt               # 可选依赖说明
 ├── docs/                          # 6 份源文档的解读
 │   ├── 01-主数据管理实施全流程解读.md
 │   ├── 02-数据分析流程解读.md
-│   ├── 03-异动归因指标拆解解读.md
+│   ├── 03-异动分析指标拆解解读.md
 │   ├── 04-数据资产管理实践解读.md
 │   ├── 05-数据治理平台运营方案解读.md
 │   └── 06-数字政府与智慧城市协同解读.md
@@ -105,14 +108,17 @@ enterprise-data-processing-mechanisms/
 │   └── 07-指标体系构建与运营机制.md
 ├── src/data_mechanisms/           # 参考实现（Python）
 │   ├── __init__.py
-│   ├── anomaly_attribution.py     # M4：加减乘/比率拆解 + 决策树下钻
-│   ├── master_data.py             # M1：主数据生命周期状态机 + 数据质量
+│   ├── anomaly_attribution.py     # M4：加减乘/比率拆解 + 决策树下钻 + CCP 后剪枝
+│   ├── master_data.py             # M1：主数据生命周期状态机 + 五性数据质量
 │   ├── governance.py              # M2/M3/M5/M6：治理流水线 / 资产闭环
 │   └── indicator_system.py        # M7：指标体系构建
 ├── examples/
 │   └── anomaly_attribution_demo.py  # M4 端到端示例
-├── requirements.txt
-└── .gitignore
+└── tests/                         # pytest 测试套件
+    ├── test_anomaly_attribution.py
+    ├── test_master_data.py
+    ├── test_governance.py
+    └── test_indicator_system.py
 ```
 
 ---
@@ -120,11 +126,15 @@ enterprise-data-processing-mechanisms/
 ## 五、快速开始
 
 ```bash
-# 安装依赖
-pip install -r requirements.txt
+# 方式一：安装为可编辑包（推荐，示例与测试均可直接 import）
+pip install -e .
 
-# 运行异动归因示例（M4）
+# 方式二：无需安装，直接运行（示例已自动将 src/ 加入 sys.path）
 python examples/anomaly_attribution_demo.py
+
+# 运行测试套件
+pip install -e ".[dev]"   # 安装 pytest
+pytest
 ```
 
 ---
@@ -144,3 +154,4 @@ python examples/anomaly_attribution_demo.py
 | --- | --- | --- |
 | v1.0 | 2026-07-23 | 初始版本：6 份文档解读 + 7 个机制规格 + Python 参考实现 |
 | v1.1 | 2026-07-23 | 对照源文档优化：补充主数据 ESB/Web Service 集成方式、快速见效原则；异动归因补充五层下钻案例与象数平台；数据资产补充实践主体与核心逻辑；数字政府补充四城市案例、政策引用、发展历程、三化九场景；修正代码中 `sys` 变量遮蔽与 `AnalysisStage` 缺失「提出商业问题」阶段 |
+| v1.2 | 2026-07-24 | 工程化修复：① 示例导入路径修复（新增 `pyproject.toml`，示例自动加 `src/` 到 `sys.path`）；② 流水线 `fn(data) or data` 改为 None 判定，不再吞掉空 dict 等合法 falsy 结果；③ M4 实现 CCP 后剪枝（`ccp_alpha`），对齐机制文档；④ M1 补全准确性/一致性校验、修复缺键误报唯一性；⑤ M2 数据工厂实现反馈回路、`steps` 改不可变 tuple；⑥ M5 资产生命周期增加流转校验；⑦ M7 `link` 增加存在性校验与幂等、`describe` 消除重复调用；⑧ 类型标注修正；⑨ 新增 `tests/` 测试套件与 MIT LICENSE |

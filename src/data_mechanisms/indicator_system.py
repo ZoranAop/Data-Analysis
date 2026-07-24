@@ -27,6 +27,10 @@ class ValueLevel(str, Enum):
     IMPROVE = "improve"      # 改善未来
 
 
+# 价值层级顺序（由低到高）
+_VALUE_ORDER = tuple(ValueLevel)
+
+
 @dataclass
 class Indicator:
     name: str
@@ -46,25 +50,31 @@ class IndicatorSystem:
     def register(self, ind: Indicator):
         self._indicators[ind.name] = ind
 
-    def link(self, parent: str, child: str):
+    def link(self, parent: str, child: str) -> None:
+        """建立 parent → child 的分解关系；校验存在性并防重复。"""
+        for name in (parent, child):
+            if name not in self._indicators:
+                raise KeyError(f"未注册的指标: {name}")
+        if child in self._indicators[parent].downstream:
+            return  # 已存在，幂等
         self._indicators[parent].downstream.append(child)
         self._indicators[child].upstream.append(parent)
 
     def max_value_level(self, name: str) -> Optional[ValueLevel]:
-        order = list(ValueLevel)
         levels = self._indicators[name].value_levels
-        return max(levels, key=order.index) if levels else None
+        return max(levels, key=_VALUE_ORDER.index) if levels else None
 
     def describe(self) -> Dict[str, dict]:
-        return {
-            n: {
+        out: Dict[str, dict] = {}
+        for n, i in self._indicators.items():
+            ml = self.max_value_level(n)
+            out[n] = {
                 "kind": i.kind.value,
                 "value_levels": [v.value for v in i.value_levels],
-                "max_level": (self.max_value_level(n).value if self.max_value_level(n) else None),
-                "downstream": i.downstream,
+                "max_level": ml.value if ml else None,
+                "downstream": list(i.downstream),
             }
-            for n, i in self._indicators.items()
-        }
+        return out
 
 
 if __name__ == "__main__":
@@ -74,4 +84,5 @@ if __name__ == "__main__":
     system.register(Indicator("转化率", IndicatorKind.PROCESS, [ValueLevel.EXPLAIN], "UV→下单转化"))
     system.link("GMV", "UV")
     system.link("GMV", "转化率")
+    system.link("GMV", "UV")  # 幂等，不重复
     print(system.describe())

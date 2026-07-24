@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 
 class MDMStage(str, Enum):
@@ -50,6 +50,8 @@ class MasterDataLifecycle:
         self._records[md.code] = md
 
     def transition(self, code: str, to: MDMStage) -> MasterData:
+        if code not in self._records:
+            raise KeyError(f"未注册的主数据编码: {code}")
         md = self._records[code]
         allowed = _TRANSITIONS.get(md.stage, set())
         if to not in allowed:
@@ -61,6 +63,8 @@ class MasterDataLifecycle:
         return md
 
     def get(self, code: str) -> MasterData:
+        if code not in self._records:
+            raise KeyError(f"未注册的主数据编码: {code}")
         return self._records[code]
 
 
@@ -68,31 +72,75 @@ class MasterDataLifecycle:
 # 数据质量校验（唯一/完整/准确/一致/有效）
 # ---------------------------------------------------------------------------
 class DataQualityChecker:
-    """对照主数据五性做基础校验，返回问题清单。"""
+    """对照主数据五性做基础校验，返回问题清单。
 
-    def __init__(self, required_fields: List[str], unique_key: str = "code"):
+    - completeness 完整性：必填字段非空
+    - uniqueness   唯一性：唯一键不重复（缺键报为完整性问题，不污染唯一性）
+    - validity     有效性：编码格式等基础规则
+    - accuracy     准确性：字段值落在合法集合或通过校验函数（accuracy_rules）
+    - consistency  一致性：同一键的指定字段跨记录取值一致（consistency_fields）
+    """
+
+    def __init__(
+        self,
+        required_fields: List[str],
+        unique_key: str = "code",
+        accuracy_rules: Optional[Dict[str, Any]] = None,
+        consistency_fields: Optional[List[str]] = None,
+    ):
         self.required_fields = required_fields
         self.unique_key = unique_key
+        self.accuracy_rules = accuracy_rules or {}
+        self.consistency_fields = consistency_fields or []
 
     def check(self, records: List[dict]) -> Dict[str, List[str]]:
         issues: Dict[str, List[str]] = {
-            "completeness": [], "uniqueness": [], "validity": []
+            "completeness": [],
+            "uniqueness": [],
+            "validity": [],
+            "accuracy": [],
+            "consistency": [],
         }
         seen = set()
+        consistency_ref: Dict[Any, Dict[str, Any]] = {}
         for r in records:
             rid = r.get("code", "<no-code>")
             # 完整性
             for f in self.required_fields:
                 if r.get(f) in (None, "", []):
                     issues["completeness"].append(f"{rid}: 缺字段 {f}")
-            # 唯一性
+            # 唯一性（缺键归完整性，不污染唯一性计数）
             key = r.get(self.unique_key)
-            if key in seen:
-                issues["uniqueness"].append(f"重复键 {key}")
-            seen.add(key)
-            # 有效性（简单示例：编码以字母开头）
+            if key is None:
+                issues["completeness"].append(f"{rid}: 缺唯一键 {self.unique_key}")
+            else:
+                if key in seen:
+                    issues["uniqueness"].append(f"重复键 {key}")
+                seen.add(key)
+            # 有效性（示例：编码以字母开头）
             if key and not str(key)[0].isalpha():
                 issues["validity"].append(f"编码非法 {key}")
+            # 准确性：字段值落在合法集合或通过校验函数
+            for field_name, rule in self.accuracy_rules.items():
+                val = r.get(field_name)
+                if val in (None, "", []):
+                    continue
+                if callable(rule):
+                    if not rule(val):
+                        issues["accuracy"].append(f"{rid}: 字段 {field_name} 值 {val!r} 未通过校验")
+                elif isinstance(rule, (set, frozenset, list, tuple)):
+                    if val not in rule:
+                        issues["accuracy"].append(f"{rid}: 字段 {field_name} 值 {val!r} 不在合法集合")
+            # 一致性：同一键的指定字段跨记录应一致
+            if key is not None and self.consistency_fields:
+                ref = consistency_ref.setdefault(key, {})
+                for f in self.consistency_fields:
+                    if f not in ref:
+                        ref[f] = r.get(f)
+                    elif ref[f] != r.get(f):
+                        issues["consistency"].append(
+                            f"{rid}: 字段 {f} 值 {r.get(f)!r} 与既有 {ref[f]!r} 不一致"
+                        )
         return issues
 
 
@@ -104,10 +152,15 @@ if __name__ == "__main__":
     lc.transition("CUST001", MDMStage.PUBLISH)
     print("当前阶段:", lc.get("CUST001").stage.value)
 
-    qc = DataQualityChecker(required_fields=["name", "category"])
+    qc = DataQualityChecker(
+        required_fields=["name", "category"],
+        accuracy_rules={"category": {"customer", "supplier", "product"}},
+        consistency_fields=["name", "category"],
+    )
     issues = qc.check([
         {"code": "CUST001", "name": "客户A", "category": "customer"},
-        {"code": "CUST001", "name": "客户A", "category": "customer"},  # 重复
+        {"code": "CUST001", "name": "客户A改", "category": "customer"},  # 一致性冲突 + 重复
         {"code": "2BAD", "name": "", "category": "customer"},          # 缺名+编码非法
+        {"code": "CUST002", "name": "供应商B", "category": "vendor"},  # 准确性：category 非法
     ])
     print("质量问题:", issues)

@@ -4,7 +4,7 @@
   1. 加法拆解   Y = Σ X_i
   2. 乘法拆解   Y = Π X_i  （平均对数权重 / LMDI）
   3. 比率型拆解 R = A / B  （水平效应 + 结构效应，规避辛普森悖论）
-  4. 多层下钻 —— 基于熵/信息增益的决策树定位 + CCP 式后剪枝
+  4. 多层下钻 —— 基于方差/信息增益的决策树定位 + CCP 式后剪枝
 
 仅依赖标准库，便于直接运行与教学演示。
 """
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 
 # ---------------------------------------------------------------------------
@@ -21,7 +21,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 # ---------------------------------------------------------------------------
 def additive_contribution(
     current: Dict[str, float], previous: Dict[str, float]
-) -> Dict[str, float]:
+) -> Dict[str, Any]:
     """Y = Σ X_i。
 
     贡献_i = X_i_cur - X_i_prev
@@ -34,8 +34,7 @@ def additive_contribution(
     for k in set(current) | set(previous):
         cur = current.get(k, 0.0)
         prev = previous.get(k, 0.0)
-        c = cur - prev
-        contrib[k] = c
+        contrib[k] = cur - prev
     rate = {k: (c / y_prev if y_prev else 0.0) for k, c in contrib.items()}
     return {"contribution": contrib, "rate": rate, "delta_y": y_cur - y_prev}
 
@@ -54,22 +53,37 @@ def _log_mean(a: float, b: float) -> float:
 
 def multiplicative_contribution(
     current: Dict[str, float], previous: Dict[str, float]
-) -> Dict[str, float]:
-    """Y = Π X_i。返回各因子在「对数空间」的贡献与乘性比。
+) -> Dict[str, Any]:
+    """Y = Π X_i。基于 LMDI 加法分解（Ang 2004），返回各因子对 ΔY 的贡献与乘性比。
 
-    对数空间贡献_i = L(X_i_cur, X_i_prev) * (ln X_i_cur - ln X_i_prev)
-    Σ 贡献_i(log) = ln(Y_cur/Y_prev)，Y_cur = Y_prev * exp(Σ 贡献_i)。
+    贡献_i = L(Y_cur, Y_prev) * (ln X_i_cur - ln X_i_prev)
+    满足 Σ 贡献_i = L(Y_cur, Y_prev) * ln(Y_cur/Y_prev) = Y_cur - Y_prev。
+
+    说明：权重取整体的对数均值 L(Y_cur, Y_prev) 而非单因子的 L(X_i_cur, X_i_prev)，
+    因为后者由恒等式 L(a,b)·ln(a/b)=a-b 会退化为简单差值 X_i_cur-X_i_prev，
+    无法正确分解乘法模型的变动。
     """
-    log_contrib: Dict[str, float] = {}
+    y_cur = 1.0
+    y_prev = 1.0
+    for k in set(current) | set(previous):
+        y_cur *= current.get(k, 0.0)
+        y_prev *= previous.get(k, 0.0)
+    lm_total = _log_mean(y_cur, y_prev)
+
+    contrib: Dict[str, float] = {}
     ratio: Dict[str, float] = {}
     for k in set(current) | set(previous):
         cur = current.get(k, 0.0)
         prev = previous.get(k, 0.0)
-        lm = _log_mean(cur, prev)
         dlog = (math.log(cur) - math.log(prev)) if (cur > 0 and prev > 0) else 0.0
-        log_contrib[k] = lm * dlog
-        ratio[k] = (cur / prev) if (cur > 0 and prev > 0) else float("nan")
-    return {"log_contribution": log_contrib, "factor_ratio": ratio}
+        contrib[k] = lm_total * dlog
+        if prev > 0:
+            ratio[k] = cur / prev
+        elif cur > 0:
+            ratio[k] = float("inf")
+        else:
+            ratio[k] = float("nan")
+    return {"contribution": contrib, "factor_ratio": ratio, "delta_y": y_cur - y_prev}
 
 
 # ---------------------------------------------------------------------------
@@ -86,7 +100,9 @@ class RatioDimension:
     denom_total_prev: float  # 整体基期分母 B_prev
 
 
-def ratio_contribution(dims: Sequence[RatioDimension], overall_ratio_prev: float) -> Dict[str, Dict[str, float]]:
+def ratio_contribution(
+    dims: Sequence[RatioDimension], overall_ratio_prev: float
+) -> Dict[str, Dict[str, float]]:
     """R = A/B，按维度拆解。
 
     对维度 d：
@@ -106,7 +122,7 @@ def ratio_contribution(dims: Sequence[RatioDimension], overall_ratio_prev: float
 
 
 # ---------------------------------------------------------------------------
-# 4. 多层下钻 —— 决策树定位（熵/信息增益 + 后剪枝）
+# 4. 多层下钻 —— 决策树定位（方差/信息增益 + CCP 后剪枝）
 # ---------------------------------------------------------------------------
 @dataclass
 class Record:
@@ -121,10 +137,15 @@ class Node:
     leaf_value: Optional[float] = None  # 叶子：贡献（绝对值聚合）
     leaf_dims: Dict[str, str] = field(default_factory=dict)
     total_abs: float = 0.0             # 该节点覆盖记录的 |贡献| 之和
+    _values: List[float] = field(default_factory=list)        # 节点记录的贡献值（供后剪枝计算不纯度）
+    _sample_dims: Dict[str, str] = field(default_factory=dict)  # 代表性维值（供后剪枝塌缩时回填 leaf_dims）
 
 
 def _variance(values: List[float]) -> float:
-    """以贡献率方差近似文档中的「熵/impurity」。"""
+    """贡献率方差，作为回归式决策树的不纯度度量（等价于 CART 回归树的 MSE）。
+
+    贡献率为连续值，方差下降即信息增益，比离散熵更适配本场景。
+    """
     if len(values) < 2:
         return 0.0
     m = sum(values) / len(values)
@@ -134,29 +155,41 @@ def _variance(values: List[float]) -> float:
 class DecisionTreeAttributor:
     """贪心递归切分，按信息增益（父方差 - 加权子方差）定位高贡献区域。
 
-    剪枝：达到 max_depth，或节点 |贡献| 总和低于 min_abs，或无增益可获。
+    剪枝策略：
+      - 预剪枝：达到 max_depth，或节点 |贡献| 总和低于 min_abs，或无增益可获。
+      - 后剪枝（CCP 代价复杂度）：ccp_alpha > 0 时，先建全树，再自底向上考察子树
+        替换——若切分带来的不纯度下降不足以抵偿复杂度代价（alpha × 增加的叶子数），
+        则将子树塌缩为单叶。
     """
 
-    def __init__(self, max_depth: int = 3, min_abs: float = 1e-6):
+    def __init__(self, max_depth: int = 3, min_abs: float = 1e-6, ccp_alpha: float = 0.0):
         self.max_depth = max_depth
         self.min_abs = min_abs
+        self.ccp_alpha = ccp_alpha
 
-    def fit(self, records: List[Record], used_dims: Tuple[str, ...] = ()) -> Node:
+    def fit(self, records: List[Record]) -> Node:
+        node = self._build(records, ())
+        if self.ccp_alpha > 0:
+            self._post_prune(node)
+        return node
+
+    def _build(self, records: List[Record], used_dims: Tuple[str, ...] = ()) -> Node:
         abs_sum = sum(abs(r.contribution) for r in records)
-        node = Node(total_abs=abs_sum)
+        values = [r.contribution for r in records]
+        sample_dims = dict(records[0].dims) if records else {}
+        node = Node(total_abs=abs_sum, _values=values, _sample_dims=sample_dims)
         if (
             len(records) <= 1
             or len(used_dims) >= self.max_depth
             or abs_sum < self.min_abs
         ):
-            node.leaf_value = sum(r.contribution for r in records)
-            if records:
-                node.leaf_dims = dict(records[0].dims)
+            node.leaf_value = sum(values) if values else 0.0
+            node.leaf_dims = dict(sample_dims)
             return node
 
         best_dim = None
         best_gain = -1.0
-        parent_var = _variance([r.contribution for r in records])
+        parent_var = _variance(values)
         for dim in records[0].dims:
             if dim in used_dims:
                 continue
@@ -174,8 +207,8 @@ class DecisionTreeAttributor:
                 best_gain = gain
                 best_dim = dim
         if best_dim is None or best_gain <= 0:
-            node.leaf_value = sum(r.contribution for r in records)
-            node.leaf_dims = dict(records[0].dims)
+            node.leaf_value = sum(values) if values else 0.0
+            node.leaf_dims = dict(sample_dims)
             return node
 
         node.dim = best_dim
@@ -183,11 +216,46 @@ class DecisionTreeAttributor:
         for r in records:
             buckets.setdefault(r.dims[best_dim], []).append(r)
         for val, recs in buckets.items():
-            child = self.fit(recs, used_dims + (best_dim,))
-            node.children[val] = child
+            node.children[val] = self._build(recs, used_dims + (best_dim,))
         return node
 
-    def top_paths(self, node: Node, top_n: int = 3, prefix: Tuple[Tuple[str, str], ...] = ()) -> List[Tuple[float, Tuple[Tuple[str, str], ...]]]:
+    def _count_leaves(self, node: Node) -> int:
+        if not node.children:
+            return 1
+        return sum(self._count_leaves(c) for c in node.children.values())
+
+    def _post_prune(self, node: Node) -> None:
+        """CCP 式后剪枝：自底向上，若切分增益 ≤ alpha × 复杂度代价则塌缩为叶子。"""
+        if not node.children:
+            return
+        for child in node.children.values():
+            self._post_prune(child)
+        values = node._values
+        if len(values) < 2:
+            return
+        parent_var = _variance(values)
+        n = len(values)
+        child_var = 0.0
+        leaves_before = 0
+        for child in node.children.values():
+            cn = len(child._values)
+            if cn:
+                child_var += cn / n * _variance(child._values)
+            leaves_before += self._count_leaves(child)
+        gain = parent_var - child_var
+        complexity_cost = self.ccp_alpha * (leaves_before - 1)
+        if gain <= complexity_cost:
+            node.children = {}
+            node.dim = None
+            node.leaf_value = sum(values)
+            node.leaf_dims = dict(node._sample_dims)
+
+    def top_paths(
+        self,
+        node: Node,
+        top_n: int = 3,
+        prefix: Tuple[Tuple[str, str], ...] = (),
+    ) -> List[Tuple[float, Tuple[Tuple[str, str], ...]]]:
         """返回贡献绝对值最高的若干路径（维度-维值链）。"""
         if not node.children:
             return [(node.total_abs, prefix)]
@@ -203,11 +271,15 @@ class DecisionTreeAttributor:
 # 便捷入口
 # ---------------------------------------------------------------------------
 def attribute_anomaly(
-    records: List[Record], max_depth: int = 2, top_n: int = 3
+    records: List[Record],
+    max_depth: int = 2,
+    top_n: int = 3,
+    ccp_alpha: float = 0.0,
 ) -> List[Tuple[float, Tuple[Tuple[str, str], ...]]]:
     """端到端：输入各维值组合的贡献率，返回高贡献根因路径。"""
-    tree = DecisionTreeAttributor(max_depth=max_depth).fit(records)
-    return DecisionTreeAttributor().top_paths(tree, top_n=top_n)
+    attributor = DecisionTreeAttributor(max_depth=max_depth, ccp_alpha=ccp_alpha)
+    tree = attributor.fit(records)
+    return attributor.top_paths(tree, top_n=top_n)
 
 
 if __name__ == "__main__":
@@ -216,4 +288,14 @@ if __name__ == "__main__":
     print("加法 ΔY =", add["delta_y"], "贡献 =", add["contribution"])
 
     mul = multiplicative_contribution({"cpc": 2.0, "ctr": 0.5}, {"cpc": 1.0, "ctr": 1.0})
-    print("乘法 对数贡献 =", mul["log_contribution"], "因子比 =", mul["factor_ratio"])
+    print("乘法 ΔY =", mul["delta_y"], "贡献 =", mul["contribution"], "因子比 =", mul["factor_ratio"])
+
+    # CCP 后剪枝自检
+    records = [
+        Record({"端型": "APP", "渠道": "自然"}, 0.58),
+        Record({"端型": "APP", "渠道": "付费"}, 0.05),
+        Record({"端型": "WAP", "渠道": "自然"}, 0.02),
+        Record({"端型": "WAP", "渠道": "付费"}, 0.10),
+    ]
+    paths = attribute_anomaly(records, max_depth=2, top_n=3, ccp_alpha=1e-3)
+    print("CCP 剪枝后路径:", paths)
