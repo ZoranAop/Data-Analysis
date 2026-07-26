@@ -42,15 +42,28 @@
 
 ## 三、实景案例
 
+### 城市微场景归因卡系列（case4–case8）
+
+同一套 M4 三阶段模板（加法/乘法拆解 → 决策树下钻 → 辛普森比率检查），只需替换 `DATA` 输入表，即可生成不同场景的归因卡。从城市级到社区级再到单路口/单站点/单线路/单菜场，形成完整的 **"微卡→片区→城市"三级归因体系**。
+
+| 用例 | 场景 | 粒度 | 核心发现 |
+|------|------|------|---------|
+| `case4_community_card.py` | 社区工单激增归因卡 | 单社区 | 物业→1栋：工单 +24 件 + 解决率恶化被整体向好掩盖 |
+| `case5_intersection_congestion.py` | 路口拥堵归因卡 | 单路口 | 早高峰直行+33s：掉头/左转通行率被整体掩盖 |
+| `case6_pm25_air_quality.py` | PM2.5 空气质量归因卡 | 单监测站 | 机动车尾气→城北站 +14μg/m³：四大来源达标率均下滑 |
+| `case7_bus_punctuality.py` | 公交准点率归因卡 | 单线路 | 晚高峰上行 -11.7pp：双方向准点率被整体掩盖 |
+| `case8_market_price.py` | 菜场菜价归因卡 | 单菜场 | 猪肉→摊位A +0.62：水产合规率下滑 |
+
+### 企业/城市级案例（case1–case3）
+
 | 用例 | 场景 | 机制 | 演示 |
 |------|------|------|------|
 | `case1_gmv_attribution.py` | 电商 GMV 环比 -17.9% | M4 全链路：LMDI 乘法→比率下钻→三维度决策树→根因路径 | `端型=APP→渠道=自然→客群=新客` |
 | `case2_quality_indicator.py` | CRM/ERP 合并主数据 | M1 五性质量（6 类问题检出）+ 生命周期拦截 + M7 两层指标体系 | 质量分 29%，非法流转自动拦截 |
-| `case3_urban_12345_attribution.py` | 12345 工单量激增 | M4 跨域复用：加法拆解→决策树（街道×诉求）→**辛普森悖论规避** | 全市解决率升但新城街道恶化被结构效应掩盖 |
-| `case4_community_card.py` | 社区周度工单激增归因 | M4 全链路：加法拆解→决策树（诉求×楼栋）→辛普森盲区检测 → 派单建议卡 | 物业→1栋，自身解决率恶化被整体向好掩盖 |
+| `case3_urban_12345_attribution.py` | 城市 12345 工单归因 | M4 跨域复用：加法拆解→决策树（街道×诉求）→**辛普森悖论规避** | 全市解决率升但新城街道恶化被结构效应掩盖 |
 | `anomaly_attribution_demo.py` | IPV 下跌基础演示 | M4：乘法拆解 + 比率下钻 + 决策树 + CCP 剪枝对比 | 剪枝前后路径对比 |
 
-**跨域验证**：同一套 `additive_contribution()` / `ratio_contribution()` / `DecisionTreeAttributor` 代码，电商、城市、社区三个场景**零修改复用**，只需替换输入数据。
+**跨域验证**：同一套 M4 代码，电商 / 城市治理 / 交通 / 环保 / 公交 / 物价 六大领域 **零修改复用**，只需替换输入数据。
 
 ---
 
@@ -78,7 +91,11 @@ Data-Analysis/
 │   ├── case1_gmv_attribution.py        # 电商 GMV 归因
 │   ├── case2_quality_indicator.py      # 数据质量 + 指标体系
 │   ├── case3_urban_12345_attribution.py # 城市级 12345 工单归因
-│   ├── case4_community_card.py         # 社区级工单归因卡（最小实战单元）
+│   ├── case4_community_card.py         # 社区级工单归因卡
+│   ├── case5_intersection_congestion.py # 路口拥堵归因卡
+│   ├── case6_pm25_air_quality.py       # PM2.5 空气质量归因卡
+│   ├── case7_bus_punctuality.py        # 公交准点率归因卡
+│   ├── case8_market_price.py           # 菜场菜价归因卡
 │   └── anomaly_attribution_demo.py     # 基础演示
 │   └── anomaly_attribution_demo.py     # 基础演示
 └── tests/                              # pytest 测试套件
@@ -130,7 +147,7 @@ pytest
 
 | 版本 | 日期 | 变更 |
 |------|------|------|
-| v1.3 | 2026-07-26 | 诊断层适配器 + 实景用例扩展：① 新增 `diagnostic_layer_adapter.py`（M1+M7+M4 薄壳，`diagnose(event)` 单入口）；② 新增 4 个实景用例（电商 GMV / 数据质量+指标 / 城市 12345 含辛普森 / 社区工单归因卡）；③ 新增 `skill/` opencode AI 技能；④ README 重写为诊断层视角；⑤ case4 优化：键一致性校验、零除安全、阈值常量化 |
+| v1.3 | 2026-07-26 | 诊断层适配器 + 实景用例扩展：① 新增 `diagnostic_layer_adapter.py`；② 新增 8 个实景用例（电商 GMV / 数据质量+指标 / 城市 12345 / 社区工单卡 / 路口拥堵 / PM2.5 空气 / 公交准点 / 菜场物价），形成城市微场景归因卡系列；③ 新增 `skill/` opencode AI 技能；④ README 重写为诊断层视角 |
 | v1.2 | 2026-07-24 | 工程化修复：CCP 后剪枝、五性校验补齐、反馈回路、类型标注修正、测试套件 |
 | v1.1 | 2026-07-23 | 对照源文档优化：补充集成方式、下钻案例、政策引用等 |
 | v1.0 | 2026-07-23 | 初始版本：6 份文档解读 + 7 个机制规格 + Python 参考实现 |
