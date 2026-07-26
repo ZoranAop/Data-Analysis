@@ -333,6 +333,95 @@ print(card.root_paths)     # 维度级根因路径
 
 ---
 
+## 场景 H：L2 多因子组合与综合征诊断（城市治理核心）★
+
+单张微卡（L1）只回答"这一个场景里谁在恶化"；要发现"城市级潜在问题"，需要把多张卡的根因按统一坐标聚合。`scenarios.py` 为每个微场景补上共享坐标（zone / org / domain），`combine.py` 做签名聚合 + 综合征检测 + 一网统办协调单生成。
+
+### H1. 两层架构
+
+```
+L1 微卡层（scenarios.py）                    L2 组合层（combine.py）
+────────────────────────                    ──────────────────────
+ scenario_community_card()  ─┐
+ scenario_intersection_card() ├──→ ScenarioCard list ──→ MultiCardCombiner
+ scenario_pm25_card()        │         (zone/org/domain)       │
+ scenario_bus_card()         │                                ├── aggregate_by_zone()
+ scenario_market_card()     ─┘                                ├── detect_syndromes()
+                                                               └── generate_coordination_card()
+```
+
+### H2. 共享坐标
+
+每个 L1 适配器输出的 `ScenarioCard` 包含三个坐标字段，使跨域聚合成为可能：
+
+| 坐标 | 含义 | 示例值 | 用途 |
+|------|------|--------|------|
+| `zone` | 地理空间坐标 | "城北片区" / "幸福里" | 按片区聚合，定位问题高发区域 |
+| `org` | 责任部门坐标 | "交管科" / "街道办" | 按部门聚合，生成跨部门协调单 |
+| `domain` | 领域标签 | "交通" / "环保" / "公交" / "物价" / "社区治理" | 匹配综合征检测规则 |
+
+### H3. L1 适配器调用
+
+```python
+import sys; sys.path.insert(0, '<skill_dir>/scripts')
+from scenarios import (
+    scenario_community_card, scenario_intersection_card,
+    scenario_pm25_card, scenario_bus_card, scenario_market_card,
+)
+
+# 每个适配器接受原始 DATA + 共享坐标，返回统一的 ScenarioCard
+card1 = scenario_intersection_card(
+    delay={...}, throughput={...},
+    zone="城北片区", org="交管科",
+)
+card2 = scenario_pm25_card(
+    data={...}, compliance={...},
+    zone="城北片区", org="环保科",
+)
+# ... 继续生成其他卡片
+```
+
+### H4. L2 组合诊断
+
+```python
+from combine import MultiCardCombiner
+
+com = MultiCardCombiner()
+cards = [card1, card2, ...]
+
+# 签名聚合：按 zone 查看各片区恶化情况
+by_zone = com.aggregate_by_zone(cards)
+# → 城北片区: 交通+环保+公交 全面恶化
+# → 幸福里: 物价+社区治理 联动恶化
+
+# 综合征检测：匹配内置规则库
+syndromes = com.detect_syndromes(cards)
+# → 城北片区: [critical] 交通系统性拥堵
+# → 城北片区: [warning] 交通-公交协同恶化
+# → 幸福里: [warning] 民生成本传导
+
+# 生成协调单
+coord_cards = com.generate_coordination_card(cards)
+# 每个 CoordinationCard 包含：影响片区、恶化领域、联合部门、行动建议
+
+# 或直接生成可读摘要
+print(com.summarize(cards))
+```
+
+### H5. 内置综合征规则表（可扩展）
+
+| 规则 | 触发域 | 含义 | 联合部门 |
+|------|--------|------|---------|
+| 交通系统性拥堵 | 交通 + 环保 | 拥堵推高怠速排放，根因在路网 | 交管科 + 环保科 |
+| 民生成本传导 | 物价 + 社区治理 | 涨价引发投诉渠道转移 | 市场监管所 + 街道办 |
+| 片区基础设施老化 | 交通 + 公交 + 社区治理 | 三症状指向同一区域路网陈旧 | 交管+公交+街道+住建 |
+| 季节性复合压力 | 环保 + 公交 + 物价 | 供暖/天气/物流三重叠加 | 环保科+公交+市监 |
+| 交通-公交协同恶化 | 交通 + 公交 | 路网饱和致公交无法正点 | 交管科 + 公交科 |
+
+> **运行演示**：`python scripts/combine.py` 内置 5 张微卡聚合、6 条规则匹配、3 张协调单生成的完整自检，验证 L1→L2 全链路。
+
+---
+
 ## Anti-Patterns（常见错误）
 
 | ❌ Don't | ✅ Do Instead |

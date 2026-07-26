@@ -10,7 +10,7 @@
   M7 指标体系构建与运营        -> indicator_system
 """
 
-from . import anomaly_attribution, governance, indicator_system, master_data, diagnostic_layer_adapter
+from . import anomaly_attribution, governance, indicator_system, master_data, diagnostic_layer_adapter, scenarios, combine
 
 __all__ = [
     "anomaly_attribution",
@@ -18,4 +18,6 @@ __all__ = [
     "indicator_system",
     "master_data",
     "diagnostic_layer_adapter",
+    "scenarios",
+    "combine",
 ]

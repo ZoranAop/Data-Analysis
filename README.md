@@ -164,7 +164,29 @@ market.publish("城市微场景归因卡模板")  # case4-8 的模板可被任�
 market.reuse("城市微场景归因卡模板")    # 全市 200 个路口 / 50 个菜场 / 100 条线路 直接复用
 ```
 
-### 4.4 从归因到闭环
+### 4.4 L2 组合层实现（可运行）
+
+以上四个小节的逻辑已封装为两个可运行的 Python 模块：
+
+| 模块 | 角色 | 核心功能 |
+|------|------|---------|
+| `scenarios.py` | L1→L2 适配层 | 5 个 `scenario_*_card()` 函数，每个接受原始 DATA + 共享坐标(zone/org/domain)，返回统一 `ScenarioCard` |
+| `combine.py` | L2 组合引擎 | `MultiCardCombiner` 聚合+检测+协调单；6 条可扩展综合征规则；单入口 `summarize(cards)` |
+
+```bash
+# L1 场景适配器自检（5 张微卡 → 统一 ScenarioCard）
+python src/data_mechanisms/scenarios.py
+
+# L2 组合层自检（5 张卡 → 签名聚合 → 3 条综合征命中 → 3 张协调单）
+python src/data_mechanisms/combine.py
+```
+
+**验证结果**：
+- 签名聚合：城北片区 3/3 卡恶化(交通+环保+公交)、幸福里 2/2(社区治理+物价)
+- 综合征命中：`[CRITICAL] 交通系统性拥堵`、`[WARNING] 交通-公交协同恶化`、`[WARNING] 民生成本传导`
+- 协调单自动指派：交管科+环保科 / 交管科+公交运营科 / 市场监管所+街道办
+
+### 4.5 从归因到闭环
 
 ```
 监测（微卡因子）→ 检测（阈值告警）→ 诊断（M4 单卡归因）
@@ -192,6 +214,8 @@ Data-Analysis/
 ├── src/data_mechanisms/                # Python 参考实现（纯标准库）
 │   ├── anomaly_attribution.py          # M4 ★ 异动归因引擎
 │   ├── diagnostic_layer_adapter.py     # 诊断层适配器（M1+M7+M4 薄壳）
+│   ├── scenarios.py                    # L1 场景适配器（5 微卡 + 共享坐标）
+│   ├── combine.py                      # L2 组合引擎（签名聚合 + 综合征检测 + 协调单）
 │   ├── indicator_system.py             # M7 指标体系
 │   ├── master_data.py                  # M1 主数据 + 质量检查
 │   ├── governance.py                   # M2/M3/M5/M6 治理/分析/资产/资源
@@ -225,6 +249,12 @@ python examples/case3_urban_12345_attribution.py
 # 运行诊断层适配器内置演示（M1→M7→M4 全链路贯通）
 python src/data_mechanisms/diagnostic_layer_adapter.py
 
+# 运行 L1 场景适配器（5 微卡 → 统一 ScenarioCard）
+python src/data_mechanisms/scenarios.py
+
+# 运行 L2 组合引擎（签名聚合 + 综合征检测 + 一网统办协调单）
+python src/data_mechanisms/combine.py
+
 # 运行测试套件
 pip install -e ".[dev]"
 pytest
@@ -239,6 +269,7 @@ pytest
 3. **标准先行**：标准是跨组织、跨部门、跨系统集成的唯一基础
 4. **先规划后建设**：快速见效、急用先建、整体规划、标杆对标
 5. **组件化复用**：沉淀共性能力，一地创新、多地复用
+6. **签名聚合→综合征检测**：单卡回答"谁在恶化"，多卡组合回答"为什么系统性地恶化"——按 zone/org/domain 共享坐标聚合后匹配规则库
 
 ---
 
@@ -255,7 +286,7 @@ pytest
 
 | 版本 | 日期 | 变更 |
 |------|------|------|
-| v1.3 | 2026-07-26 | 诊断层适配器 + 实景用例 + 多因子协同：① 新增 `diagnostic_layer_adapter.py`；② 新增 8 个实景用例（电商 GMV / 数据质量 / 城市 12345 / 社区工单 / 路口拥堵 / PM2.5 / 公交准点 / 菜场物价），形成城市微场景归因卡系列；③ 新增「多因子协同与跨域诊断」章节（因子组合涌现效应 + 三级归因 + M7 关联 + M6 跨部门调度 + 闭环流程）；④ 新增 `skill/` opencode AI 技能 |
+| v1.3 | 2026-07-26 | 诊断层 + 实景用例 + L2 组合层 + 多因子协同：① 新增 `diagnostic_layer_adapter.py` / `scenarios.py` / `combine.py`；② 新增 8 个实景用例（电商/数据质量/城市 12345/5 张城市微卡）；③ 新增「多因子协同与跨域诊断」章节（因子组合涌现 + 三级归因 + L2 签名聚合+综合征检测+协调单）；④ 新增 `skill/` opencode AI 技能含 L2 场景 H |
 | v1.2 | 2026-07-24 | 工程化修复：CCP 后剪枝、五性校验补齐、反馈回路、类型标注修正、测试套件 |
 | v1.1 | 2026-07-23 | 对照源文档优化：补充集成方式、下钻案例、政策引用等 |
 | v1.0 | 2026-07-23 | 初始版本：6 份文档解读 + 7 个机制规格 + Python 参考实现 |
