@@ -47,9 +47,10 @@
 | `case1_gmv_attribution.py` | 电商 GMV 环比 -17.9% | M4 全链路：LMDI 乘法→比率下钻→三维度决策树→根因路径 | `端型=APP→渠道=自然→客群=新客` |
 | `case2_quality_indicator.py` | CRM/ERP 合并主数据 | M1 五性质量（6 类问题检出）+ 生命周期拦截 + M7 两层指标体系 | 质量分 29%，非法流转自动拦截 |
 | `case3_urban_12345_attribution.py` | 12345 工单量激增 | M4 跨域复用：加法拆解→决策树（街道×诉求）→**辛普森悖论规避** | 全市解决率升但新城街道恶化被结构效应掩盖 |
+| `case4_community_card.py` | 社区周度工单激增归因 | M4 全链路：加法拆解→决策树（诉求×楼栋）→辛普森盲区检测 → 派单建议卡 | 物业→1栋，自身解决率恶化被整体向好掩盖 |
 | `anomaly_attribution_demo.py` | IPV 下跌基础演示 | M4：乘法拆解 + 比率下钻 + 决策树 + CCP 剪枝对比 | 剪枝前后路径对比 |
 
-**跨域验证**：同一套 `additive_contribution()` / `ratio_contribution()` / `DecisionTreeAttributor` 代码，电商和城市治理两个场景**零修改复用**，只需替换输入数据。
+**跨域验证**：同一套 `additive_contribution()` / `ratio_contribution()` / `DecisionTreeAttributor` 代码，电商、城市、社区三个场景**零修改复用**，只需替换输入数据。
 
 ---
 
@@ -76,7 +77,9 @@ Data-Analysis/
 ├── examples/                           # 实景用例（均可直接运行）
 │   ├── case1_gmv_attribution.py        # 电商 GMV 归因
 │   ├── case2_quality_indicator.py      # 数据质量 + 指标体系
-│   ├── case3_urban_12345_attribution.py # 城市 12345 工单归因
+│   ├── case3_urban_12345_attribution.py # 城市级 12345 工单归因
+│   ├── case4_community_card.py         # 社区级工单归因卡（最小实战单元）
+│   └── anomaly_attribution_demo.py     # 基础演示
 │   └── anomaly_attribution_demo.py     # 基础演示
 └── tests/                              # pytest 测试套件
 ```
@@ -127,7 +130,7 @@ pytest
 
 | 版本 | 日期 | 变更 |
 |------|------|------|
-| v1.3 | 2026-07-26 | 诊断层适配器 + 实景用例扩展：① 新增 `diagnostic_layer_adapter.py`（M1+M7+M4 薄壳，`diagnose(event)` 单入口）；② 新增 3 个实景用例（电商 GMV 归因 / 数据质量+指标体系 / 城市 12345 工单归因含辛普森悖论）；③ 新增 `skill/` opencode AI 技能；④ README 重写为诊断层视角 |
+| v1.3 | 2026-07-26 | 诊断层适配器 + 实景用例扩展：① 新增 `diagnostic_layer_adapter.py`（M1+M7+M4 薄壳，`diagnose(event)` 单入口）；② 新增 4 个实景用例（电商 GMV / 数据质量+指标 / 城市 12345 含辛普森 / 社区工单归因卡）；③ 新增 `skill/` opencode AI 技能；④ README 重写为诊断层视角；⑤ case4 优化：键一致性校验、零除安全、阈值常量化 |
 | v1.2 | 2026-07-24 | 工程化修复：CCP 后剪枝、五性校验补齐、反馈回路、类型标注修正、测试套件 |
 | v1.1 | 2026-07-23 | 对照源文档优化：补充集成方式、下钻案例、政策引用等 |
 | v1.0 | 2026-07-23 | 初始版本：6 份文档解读 + 7 个机制规格 + Python 参考实现 |
