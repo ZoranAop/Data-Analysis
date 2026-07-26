@@ -67,7 +67,116 @@
 
 ---
 
-## 四、目录结构
+## 四、多因子协同与跨域诊断
+
+单张微卡只能发现"是什么出了问题"，多因子组合才能揭示"为什么会这样"——这是从孤立的单点诊断跃迁到**城市运行状态的整体感知**。
+
+### 4.1 因子组合的涌现效应
+
+| 因子组合 | 单卡各自归因（盲区） | 组合后涌现诊断 | 协同部门 |
+|---------|-------------------|--------------|---------|
+| 路口拥堵↑ + PM2.5↑ | "信号配时问题" / "尾气排放超标" | **交通系统性拥堵**：怠速排放推高污染，根因在路网而非单路口 | 交管科 + 环保科 |
+| 菜价↑ + 工单↑ | "猪肉涨价周期" / "物业管理问题" | **民生成本传导**：物价上涨 → 居民投诉渠道转移 → 非物价类诉求激增 | 市场监管 + 街道办 |
+| 工单↑ + 公交准点↓ + 路口拥堵↑ | 各自孤立归因 | **片区基础设施老化**：三症状指向同一地理区域，根因是路网陈旧 | 住建局 + 交通局 |
+| PM2.5↑ + 公交准点↓ + 菜价↑ | 各自孤立归因 | **季节性复合压力**：供暖燃煤 + 出行困难 + 物流成本三重叠加 | 多部门联合响应 |
+
+**原理**：单因子 `additive_contribution()` 告诉你在各自维度内的占比，但不知道跨维度的因果关系。M7 `IndicatorSystem.link()` 建立跨域血缘后，当多个下游因子同时异动，系统可以沿 `upstream` 链路反向追溯，定位共同上游根因。
+
+### 4.2 三级归因与综合调度
+
+```
+微卡层（case4–8）          因子组合层（M7 关联）           城市大脑层（M6 八横四纵）
+─────────────────        ──────────────────           ─────────────────────
+ 单路口拥堵归因卡 ─┐
+ 单片区 PM2.5 卡 ─┤
+ 单线路准点率卡 ──┼──→  M7 link 跨域关联  ──→  M6 统一门户调度
+ 单菜场菜价卡   ─┤        │                      │
+ 单社区工单卡   ─┘        │                      │
+                          ▼                      ▼
+                    "片区基础设施老化"      ┌──────────────┐
+                    "民生成本传导"           │ 交管科 ↕ 环保科 │
+                    "交通系统性拥堵"         │ 住建局 ↕ 公交科 │
+                    "季节性复合压力"         │ 市监局 ↕ 街道办 │
+                                            └──────────────┘
+                                                   ↓
+                                         跨部门联合派单 / 综合调度
+```
+
+### 4.3 实现路径
+
+**Step 1 — 微卡因子注册（M7）**：
+
+```python
+from indicator_system import IndicatorSystem, Indicator, IndicatorKind, ValueLevel
+
+city = IndicatorSystem()
+# 五个微场景指标全部注册为 MONITOR（不可控外部因素）
+city.register(Indicator("中山路-拥堵指数",   IndicatorKind.MONITOR, [ValueLevel.DESCRIBE, ValueLevel.EXPLAIN]))
+city.register(Indicator("城北站-PM2.5",      IndicatorKind.MONITOR, [ValueLevel.DESCRIBE, ValueLevel.EXPLAIN]))
+city.register(Indicator("602路-准点率",      IndicatorKind.PROCESS, [ValueLevel.DESCRIBE, ValueLevel.EXPLAIN, ValueLevel.IMPROVE]))
+city.register(Indicator("幸福里-菜价指数",    IndicatorKind.MONITOR, [ValueLevel.DESCRIBE, ValueLevel.EXPLAIN]))
+city.register(Indicator("幸福里-工单量",      IndicatorKind.MONITOR, [ValueLevel.DESCRIBE, ValueLevel.EXPLAIN]))
+```
+
+**Step 2 — 构建片区级复合指标（M7 link）**：
+
+```python
+# 交通子系统
+city.register(Indicator("片区交通健康度", IndicatorKind.PROCESS, [ValueLevel.EXPLAIN, ValueLevel.IMPROVE]))
+city.link("片区交通健康度", "中山路-拥堵指数")
+city.link("片区交通健康度", "602路-准点率")
+# 当拥堵↑ + 准点↓ 同时告警 → 自动关联到"交通系统性拥堵" → 交管科+公交科联合响应
+
+# 环境子系统
+city.register(Indicator("片区环境健康度", IndicatorKind.PROCESS, [ValueLevel.EXPLAIN, ValueLevel.IMPROVE]))
+city.link("片区环境健康度", "城北站-PM2.5")
+# PM2.5↑ 且上游"交通健康度"也告警 → 排除独立排放事件，确认交通源
+
+# 民生子系统
+city.register(Indicator("片区民生压力指数", IndicatorKind.PROCESS, [ValueLevel.EXPLAIN, ValueLevel.IMPROVE]))
+city.link("片区民生压力指数", "幸福里-菜价指数")
+city.link("片区民生压力指数", "幸福里-工单量")
+# 菜价↑ + 工单↑ → "民生成本传导" → 市场监管+街道办联合
+
+# 城市顶层（RESULT）
+city.register(Indicator("城市宜居指数", IndicatorKind.RESULT, [ValueLevel.DESCRIBE, ValueLevel.EXPLAIN, ValueLevel.PREDICT]))
+city.link("城市宜居指数", "片区交通健康度")
+city.link("城市宜居指数", "片区环境健康度")
+city.link("城市宜居指数", "片区民生压力指数")
+```
+
+**Step 3 — 跨部门调度（M6）**：
+
+```python
+from governance import DigitalResourceRegistry, ComponentMarket
+
+reg = DigitalResourceRegistry()
+market = ComponentMarket()
+
+# 部门能力注册到总账本（谁有能力处理什么问题）
+reg.register("交管科-信号配时",   "service", {"触发条件": "拥堵指数↑", "协同": "公交科"})
+reg.register("环保科-排放核查",   "service", {"触发条件": "PM2.5↑",    "协同": "交管科"})
+reg.register("市监局-价格巡检",   "service", {"触发条件": "菜价指数↑",  "协同": "街道办"})
+reg.register("住建局-路网评估",   "service", {"触发条件": "交通+空气+工单 三因子联动↑"})
+
+# 归因卡模板注册到组件超市（一地创新，多地复用）
+market.publish("城市微场景归因卡模板")  # case4-8 的模板可被任意点位复制
+market.reuse("城市微场景归因卡模板")    # 全市 200 个路口 / 50 个菜场 / 100 条线路 直接复用
+```
+
+### 4.4 从归因到闭环
+
+```
+监测（微卡因子）→ 检测（阈值告警）→ 诊断（M4 单卡归因）
+    → 关联（M7 跨域组合）→ 调度（M6 部门指派）→ 处置（派单建议卡）
+    → 反馈（处置结果回写微卡因子值）→ 下一周期监测
+```
+
+**三个机制的协同分工**：M4 解决"怎么看"（单指标异动的根因在哪），M7 解决"怎么关联"（多因子组合反映了什么系统性问题），M6 解决"谁去干"（跨部门如何协同调度）。三条机制闭环运转，构成 "一网联办 + 综合协调 + 综合调度" 的完整技术底座。
+
+---
+
+## 五、目录结构
 
 ```
 Data-Analysis/
@@ -97,13 +206,12 @@ Data-Analysis/
 │   ├── case7_bus_punctuality.py        # 公交准点率归因卡
 │   ├── case8_market_price.py           # 菜场菜价归因卡
 │   └── anomaly_attribution_demo.py     # 基础演示
-│   └── anomaly_attribution_demo.py     # 基础演示
 └── tests/                              # pytest 测试套件
 ```
 
 ---
 
-## 五、快速开始
+## 六、快速开始
 
 ```bash
 # 安装为可编辑包（推荐）
@@ -124,7 +232,7 @@ pytest
 
 ---
 
-## 六、设计原则（跨文档共识）
+## 七、设计原则（跨文档共识）
 
 1. **MECE 可量化**：指标拆解相互独立、完全穷尽，贡献率之和恒等于总变动
 2. **闭环运营**：治理与资产不是一次性项目，所有机制均支持回退/反馈
@@ -134,7 +242,7 @@ pytest
 
 ---
 
-## 七、说明
+## 八、说明
 
 - 本仓库所有**机制规格**以 `mechanisms/` 为准；**解读**以 `docs/` 为准；**可运行参考实现**以 `src/` 为准。
 - 参考实现用于**演示机制逻辑**，生产落地需结合具体数据平台（如 DataWorks、数仓、实时计算引擎）做工程化封装。
@@ -143,11 +251,11 @@ pytest
 
 ---
 
-## 八、更新日志
+## 九、更新日志
 
 | 版本 | 日期 | 变更 |
 |------|------|------|
-| v1.3 | 2026-07-26 | 诊断层适配器 + 实景用例扩展：① 新增 `diagnostic_layer_adapter.py`；② 新增 8 个实景用例（电商 GMV / 数据质量+指标 / 城市 12345 / 社区工单卡 / 路口拥堵 / PM2.5 空气 / 公交准点 / 菜场物价），形成城市微场景归因卡系列；③ 新增 `skill/` opencode AI 技能；④ README 重写为诊断层视角 |
+| v1.3 | 2026-07-26 | 诊断层适配器 + 实景用例 + 多因子协同：① 新增 `diagnostic_layer_adapter.py`；② 新增 8 个实景用例（电商 GMV / 数据质量 / 城市 12345 / 社区工单 / 路口拥堵 / PM2.5 / 公交准点 / 菜场物价），形成城市微场景归因卡系列；③ 新增「多因子协同与跨域诊断」章节（因子组合涌现效应 + 三级归因 + M7 关联 + M6 跨部门调度 + 闭环流程）；④ 新增 `skill/` opencode AI 技能 |
 | v1.2 | 2026-07-24 | 工程化修复：CCP 后剪枝、五性校验补齐、反馈回路、类型标注修正、测试套件 |
 | v1.1 | 2026-07-23 | 对照源文档优化：补充集成方式、下钻案例、政策引用等 |
 | v1.0 | 2026-07-23 | 初始版本：6 份文档解读 + 7 个机制规格 + Python 参考实现 |
