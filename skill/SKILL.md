@@ -1,13 +1,7 @@
 ---
-name: data-diagnosis
-description: >
-  Enterprise data diagnosis and anomaly attribution skill. Triggers when user needs to:
-  diagnose why a KPI changed (e.g. "GMV dropped 15%"), build indicator systems,
-  audit data quality, design master data governance, or orchestrate CRISP-DM analysis
-  workflows. Covers 7 data processing mechanisms (M1-M7) forming a full diagnostic
-  pipeline from "what is the data" through "is it clean" to "why did it move".
-  TRIGGER: 异动归因, 指标拆解, 数据诊断, 主数据管理, 数据治理, 指标体系,
-  anomaly attribution, KPI diagnosis, data quality audit, data governance.
+name: enterprise-data-mechanisms
+description: 企业级数据处理机制框架，提供异动归因分析、数据质量校验、指标体系构建、数据治理流水线等能力。This skill should be used when the user needs anomaly attribution analysis, metric decomposition, contribution rate calculation, decision tree root cause localization, data quality checking, indicator system construction, master data lifecycle management, or data governance pipeline orchestration. Keywords: 异动归因, 归因分析, 指标拆解, 贡献率, 根因定位, LMDI, 辛普森悖论, 数据质量, 指标体系, 主数据, 数据治理, CRISP-DM. Pure Python standard library, zero dependencies.
+agent_created: true
 license: MIT
 metadata:
   version: "1.0.0"
@@ -17,251 +11,105 @@ metadata:
     - CRISP-DM Methodology
     - CART Decision Trees (Breiman et al.)
     - LMDI Decomposition (Ang 2004)
-    - Simpson's Paradox Resolution
-    - CCP Post-Pruning (Breiman's CART)
 ---
 
-# Enterprise Data Diagnosis & Anomaly Attribution
+# 企业级数据处理机制框架（Enterprise Data Mechanisms）
 
-A unified framework for data diagnosis covering 7 mechanisms (M1–M7) across **3 layers**:
-
-```
-Data Resourceization → Data Assetization → Data-Driven Decisions
-       │                     │                    │
-   M1/M2/M6                M5               M3/M4 (★ core)
-       └────────── M7 Indicator System (贯穿) ──────────┘
-```
-
-## MANDATORY WORKFLOW — Follow These Steps In Order
-
-### Step 0: Determine the Pipeline Stage
-
-Ask or infer which stage the user is at:
+从 6 份企业数据治理实战文档中提炼出的 7 个可复用数据处理机制（M1–M7），形成一条完整的诊断链路：
 
 ```
 数据是什么? → 数据干净吗? → 指标怎么关联? → 为什么异动?
    (M1/M6)      (M1 Quality)     (M7)             (M4 ★)
 ```
 
-| User says | Pipeline stage | Use mechanism |
-|-----------|---------------|---------------|
-| "GMV为什么跌了15%" | 为什么异动 | M4 Anomaly Attribution (start here directly) |
-| "帮我设计指标体系" | 指标怎么关联 | M7 Indicator System |
-| "数据质量太差/主数据混乱" | 数据干净吗 | M1 Quality Check |
-| "想做数据治理" | 数据是什么 | M1 Lifecycle → M2 Data Factory |
-| "数据分析怎么做" | 端到端 | M3 CRISP-DM Workflow |
+每个机制均提供纯 Python 标准库参考实现（`scripts/`），零依赖、可直接 import 执行。
 
-### Step 1: Anomaly Attribution (M4 ★ Core)
+## MANDATORY WORKFLOW — Follow These Steps In Order
 
-When user asks "why did metric X change", execute this exact sequence:
+### Step 0: Determine the Pipeline Stage
 
-**1a. Determine decomposition type from the metric formula:**
+| 用户说的 | 所处阶段 | 使用的机制 |
+|---------|---------|-----------|
+| "GMV 为什么跌了 15%" | 为什么异动 | M4 异动归因 → [场景 A](#场景-a异动归因分析最常用) |
+| "帮我设计指标体系" | 指标怎么关联 | M7 指标体系 → [场景 C](#场景-c指标体系搭建) |
+| "数据质量太差 / 主数据混乱" | 数据干净吗 | M1 质量检查 → [场景 B](#场景-b数据质量检查) |
+| "想做数据治理 / 流水线" | 数据是什么 | M1 生命周期 → M2 数据工厂 → [场景 D/E](#场景-d主数据生命周期管理) |
+| "端到端做个完整分析" | 全链路 | M1 质量 → M7 指标 → M4 归因 → [场景 F](#场景-f多模块协同使用) |
 
-| Formula type | Example | Use |
-|-------------|---------|-----|
-| Y = Σ Xᵢ (additive) | Revenue = channel A + B + C | `additive_contribution` |
-| Y = Π Xᵢ (multiplicative) | GMV = UV × CVR × ASP | `multiplicative_contribution` |
-| R = A / B (ratio) | Conversion rate = orders / visitors | `ratio_contribution` |
+---
 
-**1b. Execute decomposition:**
+## 场景 A：异动归因分析（最常用）★
+
+当用户问"XX 指标为什么跌了/涨了？""帮我对这个指标做归因分析"时：
+
+### A1. 判断拆解方式
+
+根据指标公式选择：
+
+| 公式类型 | 示例 | 使用函数 |
+|---------|------|---------|
+| Y = Σ Xᵢ（加法） | 总收入 = 各渠道收入之和 | `additive_contribution()` |
+| Y = Π Xᵢ（乘法） | GMV = UV × 转化率 × 客单价 | `multiplicative_contribution()` |
+| R = A/B（比率） | 转化率 = 下单数/访客数 | `ratio_contribution()` |
+
+> **辛普森悖论提醒**：当整体比率变化与各分组趋势矛盾时，必须使用比率拆解分离水平效应和结构效应。
+
+### A2. 执行脚本
+
+所有脚本位于 `scripts/` 目录，使用前加入路径：
 
 ```python
-# Additive: Y = Σ Xᵢ
-# contrib_i = Xᵢ_cur - Xᵢ_prev,  rate_i = contrib_i / Y_prev
-# Property: Σ contrib_i = ΔY (MECE-compliant)
-
-def additive_contribution(current: dict, previous: dict) -> dict:
-    y_prev = sum(previous.values())
-    contrib = {k: current.get(k, 0) - previous.get(k, 0)
-               for k in set(current) | set(previous)}
-    rate = {k: c / y_prev if y_prev else 0.0 for k, c in contrib.items()}
-    return {"contribution": contrib, "rate": rate,
-            "delta_y": sum(current.values()) - y_prev}
-
-# Multiplicative: Y = Π Xᵢ (LMDI method, Ang 2004)
-# Weight = L(Y_cur, Y_prev) — the OVERALL log mean, not per-factor
-# contrib_i = L(Y_cur, Y_prev) × (ln Xᵢ_cur - ln Xᵢ_prev)
-
-import math
-
-def _log_mean(a, b):
-    if a <= 0 or b <= 0:
-        return a if a > 0 else (b if b > 0 else 0.0)
-    if abs(a - b) < 1e-12:
-        return a
-    return (a - b) / (math.log(a) - math.log(b))
-
-def multiplicative_contribution(current: dict, previous: dict) -> dict:
-    y_cur = 1.0; y_prev = 1.0
-    for k in set(current) | set(previous):
-        y_cur *= current.get(k, 0); y_prev *= previous.get(k, 0)
-    lm = _log_mean(y_cur, y_prev)
-    contrib = {}
-    ratio = {}
-    for k in set(current) | set(previous):
-        cur = current.get(k, 0); prev = previous.get(k, 0)
-        dlog = (math.log(cur) - math.log(prev)) if (cur > 0 and prev > 0) else 0.0
-        contrib[k] = lm * dlog
-        ratio[k] = cur / prev if prev > 0 else (float('inf') if cur > 0 else float('nan'))
-    return {"contribution": contrib, "factor_ratio": ratio, "delta_y": y_cur - y_prev}
-
-# Ratio: R = A/B (avoids Simpson's paradox)
-# level_d = (R_d - R_d_prev) × B_d_prev     — horizontal effect
-# mix_d = (s_d - s_d_prev) × (R_d - R_prev) — structural effect
-# where s_d = B_d / B (denominator share)
-
-def ratio_contribution(dims, overall_ratio_prev):
-    out = {}
-    for d in dims:
-        s_cur = d.denom_cur / d.denom_total_cur if d.denom_total_cur else 0
-        s_prev = d.denom_prev / d.denom_total_prev if d.denom_total_prev else 0
-        level = (d.ratio_cur - d.ratio_prev) * d.denom_prev
-        mix = (s_cur - s_prev) * (d.ratio_cur - overall_ratio_prev)
-        out[d.name] = {"level": level, "mix": mix, "contribution": level + mix}
-    return out
+import sys; sys.path.insert(0, '<skill_dir>/scripts')
 ```
 
-**1c. Multi-level drill-down with decision tree + CCP pruning:**
+**加法拆解**（满足 Σ 贡献ᵢ = ΔY，MECE）：
 
 ```python
-from dataclasses import dataclass, field
-from typing import List, Dict, Tuple, Optional
+from anomaly_attribution import additive_contribution
 
-@dataclass
-class Record:
-    dims: Dict[str, str]   # {"端型": "APP", "渠道": "自然"}
-    contribution: float     # This combination's contribution (signed)
-
-class DecisionTreeAttributor:
-    """Greedy recursive split by variance reduction (CART regression tree).
-    Locates high-contribution dimension-value paths.
-    """
-    def __init__(self, max_depth=3, min_abs=1e-6, ccp_alpha=0.0):
-        self.max_depth = max_depth
-        self.min_abs = min_abs
-        self.ccp_alpha = ccp_alpha
-
-    def _variance(self, values):
-        if len(values) < 2: return 0.0
-        m = sum(values) / len(values)
-        return sum((v - m) ** 2 for v in values) / len(values)
-
-    def fit(self, records: List[Record]):
-        node = self._build(records, ())
-        if self.ccp_alpha > 0:
-            self._post_prune(node)
-        return node
-
-    def _build(self, records, used_dims):
-        abs_sum = sum(abs(r.contribution) for r in records)
-        values = [r.contribution for r in records]
-        sample_dims = dict(records[0].dims) if records else {}
-
-        # Pre-prune: stop if too deep, too small, or single record
-        if (len(records) <= 1 or len(used_dims) >= self.max_depth
-            or abs_sum < self.min_abs):
-            node = Node(leaf_value=sum(values), leaf_dims=sample_dims,
-                        total_abs=abs_sum, _values=values)
-            return node
-
-        # Find best split dimension by max variance reduction (info gain)
-        parent_var = self._variance(values)
-        best_gain = -1.0; best_dim = None
-        for dim in records[0].dims:
-            if dim in used_dims: continue
-            buckets = {}
-            for r in records:
-                buckets.setdefault(r.dims[dim], []).append(r)
-            if len(buckets) < 2: continue
-            w_var = sum(len(b)/len(records) * self._variance(
-                [x.contribution for x in b]) for b in buckets.values())
-            gain = parent_var - w_var
-            if gain > best_gain:
-                best_gain = gain; best_dim = dim
-
-        if best_dim is None or best_gain <= 0:
-            return Node(leaf_value=sum(values), leaf_dims=sample_dims,
-                        total_abs=abs_sum, _values=values)
-
-        # Recursively split
-        node = Node(dim=best_dim, total_abs=abs_sum, _values=values)
-        buckets = {}
-        for r in records:
-            buckets.setdefault(r.dims[best_dim], []).append(r)
-        for val, recs in buckets.items():
-            node.children[val] = self._build(recs, used_dims + (best_dim,))
-        return node
-
-    def _post_prune(self, node):
-        """CCP: bottom-up — collapse subtree if gain ≤ α × added complexity."""
-        if not node.children: return
-        for child in node.children.values():
-            self._post_prune(child)
-
-        values = node._values
-        if len(values) < 2: return
-        parent_var = self._variance(values)
-        n = len(values)
-        child_var = sum(len(c._values)/n * self._variance(c._values)
-                        for c in node.children.values() if c._values)
-        gain = parent_var - child_var
-        leaves_before = sum(self._count_leaves(c) for c in node.children.values())
-        if gain <= self.ccp_alpha * (leaves_before - 1):
-            node.children = {}; node.dim = None
-            node.leaf_value = sum(values)
-            node.leaf_dims = dict(node._sample_dims)
-
-    def _count_leaves(self, node):
-        if not node.children: return 1
-        return sum(self._count_leaves(c) for c in node.children.values())
-
-    def top_paths(self, node, top_n=3, prefix=()):
-        if not node.children:
-            return [(node.total_abs, prefix)]
-        results = []
-        for val, child in node.children.items():
-            edge = ((node.dim, val),) if node.dim else ()
-            results.extend(self.top_paths(child, top_n, prefix + edge))
-        results.sort(key=lambda x: x[0], reverse=True)
-        return results[:top_n]
-
-@dataclass
-class Node:
-    dim: Optional[str] = None
-    children: Dict[str, "Node"] = field(default_factory=dict)
-    leaf_value: Optional[float] = None
-    leaf_dims: dict = field(default_factory=dict)
-    total_abs: float = 0.0
-    _values: list = field(default_factory=list)
-    _sample_dims: dict = field(default_factory=dict)
-
-# Convenience entry point
-def attribute_anomaly(records, max_depth=2, top_n=3, ccp_alpha=0.0):
-    attributor = DecisionTreeAttributor(max_depth=max_depth, ccp_alpha=ccp_alpha)
-    tree = attributor.fit(records)
-    return attributor.top_paths(tree, top_n=top_n)
+result = additive_contribution(
+    current={"渠道A": 120, "渠道B": 80},
+    previous={"渠道A": 100, "渠道B": 100}
+)
+# result["contribution"] → {"渠道A": 20.0, "渠道B": -20.0}
+# result["rate"]         → 各因子贡献率
+# result["delta_y"]      → 总变动量
 ```
 
-**1d. End-to-end example — "Why did IPV drop?"**
+**乘法拆解**（LMDI 加法分解, Ang 2004）：
 
 ```python
-# Step A: Multiplicative decomposition — IPV = UV × UV→D rate × Avg PV
-cur  = {"uv": 900, "uv_d_rate": 0.18, "ppv": 3.0}
-prev = {"uv": 1000, "uv_d_rate": 0.20, "ppv": 3.0}
-mul = multiplicative_contribution(cur, prev)
-# → UV→D rate is the primary driver (ΔY = -54, concentrated there)
+from anomaly_attribution import multiplicative_contribution
 
-# Step B: Ratio decomposition for UV→D rate by endpoint×channel
+result = multiplicative_contribution(
+    current={"uv": 900, "uv_d_rate": 0.18, "ppv": 3.0},
+    previous={"uv": 1000, "uv_d_rate": 0.20, "ppv": 3.0}
+)
+# result["contribution"]  → LMDI 精确分解，Σ contrib = ΔY
+# result["factor_ratio"]  → 各因子乘性比 (cur/prev)
+# result["delta_y"]       → 总变动量
+```
+
+> **关键**：权重取**整体**的 L(Y_cur, Y_prev) 而非单因子——后者会退化，无法正确分解乘法模型。
+
+**比率拆解**（分离水平效应 & 结构效应，规避辛普森悖论）：
+
+```python
+from anomaly_attribution import RatioDimension, ratio_contribution
+
 dims = [
-    RatioDimension("APP-Organic", 0.15, 0.22, 300, 350, 900, 1000),
-    RatioDimension("APP-Paid",    0.19, 0.20, 200, 200, 900, 1000),
-    RatioDimension("WAP-Paid",    0.16, 0.19, 250, 280, 900, 1000),
-    RatioDimension("WAP-Organic", 0.20, 0.20, 150, 170, 900, 1000),
+    RatioDimension("APP-自然", 0.15, 0.22, 300, 350, 900, 1000),
+    RatioDimension("APP-付费", 0.19, 0.20, 200, 200, 900, 1000),
 ]
 rc = ratio_contribution(dims, overall_ratio_prev=0.20)
-# → APP-Organic level effect dominates (rate dropped from 0.22→0.15)
+# 每个维度输出: level(水平效应), mix(结构效应), contribution(总贡献)
+```
 
-# Step C: Decision tree drill-down
+### A3. 决策树下钻定位根因
+
+```python
+from anomaly_attribution import Record, attribute_anomaly
+
 records = [
     Record({"端型": "APP", "渠道": "自然"}, 0.58),
     Record({"端型": "APP", "渠道": "付费"}, 0.05),
@@ -269,334 +117,230 @@ records = [
     Record({"端型": "WAP", "渠道": "付费"}, 0.10),
 ]
 paths = attribute_anomaly(records, max_depth=2, top_n=3, ccp_alpha=1e-3)
-# → Root cause: 端型=APP → 渠道=自然 (|contrib|=0.58)
+# → [端型=APP → 渠道=自然] (|contrib|=0.58)
 ```
 
-**1e. CCP Alpha tuning guide:**
+**不纯度度量**：贡献率为连续值，采用方差（等价 CART 回归树 MSE）而非离散熵。
 
-| α value | Effect | When to use |
-|---------|--------|-------------|
-| 0.0 | No pruning, full tree (overfit risk) | Exploratory analysis |
-| 1e-4 to 1e-3 | Light pruning, merge low-gain splits | Default for dashboards |
-| 1e-2 to 1e-1 | Heavy pruning, only major drivers | Executive summary |
+**CCP α 调参指南**：
 
-### Step 2: Indicator System Design (M7)
+| α 值 | 效果 | 适用场景 |
+|------|------|---------|
+| 0.0 | 无剪枝，全树（可能过拟合） | 探索性分析 |
+| 1e-4 ~ 1e-3 | 轻度剪枝，剔除微小分裂 | 日常看板推荐值 |
+| 1e-2 ~ 1e-1 | 重度剪枝，仅保留主导因素 | 管理层摘要 |
 
-When user needs to design or audit an indicator system:
+### A4. 解读与呈现
 
-**2a. Map business facts to indicator types:**
+将计算结果转化为自然语言结论：
+- 按贡献率排序，指出贡献最大的因子/维度
+- 比率拆解时区分"水平效应"（自身变化）和"结构效应"（组合变化）
+- 决策树结果呈现为 "端型=APP → 渠道=自然" 根因路径
+- 适当时用表格呈现各因子贡献率
 
-| Business input | Indicator type | Example |
-|---------------|----------------|---------|
-| Business goal | Result indicator (结果) | GMV, Revenue |
-| Operational model | Operation indicator (运营) | DAU, Retention |
-| Controllable factors | Process indicator (过程) | CTR, Conversion rate |
-| Uncontrollable factors | Monitor indicator (监控) | Market temperature, Competitor price |
+**完整端到端示例**：`assets/examples/anomaly_attribution_demo.py`
 
-**2b. Define indicator library with relationships:**
+### A5. 模型表现与局限
 
-```python
-from dataclasses import dataclass, field
-from enum import Enum
-from typing import Dict, List, Optional
-
-class IndicatorKind(str, Enum):
-    RESULT = "result"; OPERATION = "operation"
-    PROCESS = "process"; MONITOR = "monitor"
-
-class ValueLevel(str, Enum):
-    DESCRIBE = "describe"  # describe current state
-    EXPLAIN = "explain"    # analyze causes
-    PREDICT = "predict"    # predict future
-    IMPROVE = "improve"    # drive improvement
-
-@dataclass
-class Indicator:
-    name: str
-    kind: IndicatorKind
-    value_levels: List[ValueLevel] = field(default_factory=list)
-    guide: str = ""
-    upstream: List[str] = field(default_factory=list)
-    downstream: List[str] = field(default_factory=list)
-
-class IndicatorSystem:
-    def __init__(self):
-        self._indicators: Dict[str, Indicator] = {}
-
-    def register(self, ind: Indicator):
-        self._indicators[ind.name] = ind
-
-    def link(self, parent: str, child: str):
-        """Parent decomposes into child (idempotent, existence-checked)."""
-        for name in (parent, child):
-            if name not in self._indicators:
-                raise KeyError(f"Unregistered indicator: {name}")
-        if child in self._indicators[parent].downstream:
-            return
-        self._indicators[parent].downstream.append(child)
-        self._indicators[child].upstream.append(parent)
-```
-
-**2c. Build an indicator tree:**
-
-```
-GMV (Result, Describe+Explain)
-├── UV (Process, Describe)        — controllable, drives volume
-├── Conversion Rate (Process, Explain) — controllable, drives quality
-└── ASP (Process, Describe)       — susceptible to mix shift
-```
-
-### Step 3: Data Quality Audit (M1)
-
-When user reports data quality issues, run the 5-dimensional quality check:
-
-| Dimension | Checks | Method |
-|-----------|--------|--------|
-| Completeness (完整性) | Required fields non-empty | `field in (None, "", [])` |
-| Uniqueness (唯一性) | Unique key dedup | `seen.add(key)`, flag dupes |
-| Validity (有效性) | Format rules (e.g., code starts with alpha) | Regex / type checks |
-| Accuracy (准确性) | Values in allowed set or pass validator | `val in valid_set` or `fn(val)` |
-| Consistency (一致性) | Same-key fields match across records | Baseline-first, compare subsequent |
-
-```python
-class DataQualityChecker:
-    def __init__(self, required_fields, unique_key="code",
-                 accuracy_rules=None, consistency_fields=None):
-        self.required_fields = required_fields
-        self.unique_key = unique_key
-        self.accuracy_rules = accuracy_rules or {}
-        self.consistency_fields = consistency_fields or []
-
-    def check(self, records: List[dict]) -> Dict[str, List[str]]:
-        issues = {"completeness": [], "uniqueness": [],
-                  "validity": [], "accuracy": [], "consistency": []}
-        seen = set()
-        consistency_baseline = {}
-        for r in records:
-            rid = r.get("code", "<no-code>")
-
-            # Completeness
-            for f in self.required_fields:
-                if r.get(f) in (None, "", []):
-                    issues["completeness"].append(f"{rid}: missing {f}")
-
-            # Uniqueness (missing key → completeness, not uniqueness)
-            key = r.get(self.unique_key)
-            if key is None:
-                issues["completeness"].append(f"{rid}: missing unique key {self.unique_key}")
-            else:
-                if key in seen:
-                    issues["uniqueness"].append(f"duplicate key {key}")
-                seen.add(key)
-
-            # Validity
-            if key and not str(key)[0].isalpha():
-                issues["validity"].append(f"invalid code {key}")
-
-            # Accuracy
-            for field, rule in self.accuracy_rules.items():
-                val = r.get(field)
-                if val in (None, "", []): continue
-                if callable(rule):
-                    if not rule(val):
-                        issues["accuracy"].append(f"{rid}: {field}={val!r} failed validation")
-                elif hasattr(rule, '__contains__'):
-                    if val not in rule:
-                        issues["accuracy"].append(f"{rid}: {field}={val!r} not in allowed set")
-
-            # Consistency
-            if key is not None and self.consistency_fields:
-                baseline = consistency_baseline.setdefault(key, {})
-                for f in self.consistency_fields:
-                    if f not in baseline:
-                        baseline[f] = r.get(f)
-                    elif baseline[f] != r.get(f):
-                        issues["consistency"].append(
-                            f"{rid}: {f}={r.get(f)!r} conflicts with baseline {baseline[f]!r}")
-        return issues
-```
-
-### Step 4: Master Data Lifecycle (M1 State Machine)
-
-When user needs master data governance, implement the lifecycle state machine:
-
-```python
-class MDMStage(str, Enum):
-    IDENTIFY = "identify"        # ① Identify master data entities
-    STANDARDIZE = "standardize"  # ② Define standards (classify/describe/code/manage)
-    CLEAN = "clean"              # ③ Dedup, merge, encode
-    PUBLISH = "publish"          # ④ Platform release (create/approve/publish/modify)
-    ARCHIVE = "archive"          # ⑤ Archive & maintain
-
-# Valid transitions (directed graph with rollback paths)
-_TRANSITIONS = {
-    MDMStage.IDENTIFY: {MDMStage.STANDARDIZE},
-    MDMStage.STANDARDIZE: {MDMStage.CLEAN},
-    MDMStage.CLEAN: {MDMStage.PUBLISH, MDMStage.STANDARDIZE},  # rollback allowed
-    MDMStage.PUBLISH: {MDMStage.ARCHIVE, MDMStage.CLEAN},
-    MDMStage.ARCHIVE: {MDMStage.CLEAN},
-}
-```
-
-### Step 5: Data Factory Pipeline (M2)
-
-For systematic data governance, use the 6-stage data factory pipeline with feedback loops:
-
-```python
-class FactoryStage(str, Enum):
-    STANDARD = "standard"   # Standard design
-    COLLECT = "collect"     # Data collection
-    DEVELOP = "develop"     # Data development
-    USE = "use"             # Data usage
-    DELIVER = "deliver"     # Data delivery
-    OPERATE = "operate"     # Operations & maintenance
-
-class DataFactoryPipeline:
-    """6-stage pipeline. Handlers can call feedback_to(stage) to loop back."""
-    def __init__(self):
-        self.steps = tuple(FactoryStage)
-        self._handlers = {}
-        self._pending_feedback = None
-
-    def register(self, stage, fn):
-        self._handlers[stage] = fn
-
-    def feedback_to(self, stage):
-        self._pending_feedback = stage
-
-    def run(self, payload, max_iterations=10):
-        data = payload; idx = 0; iterations = 0
-        while idx < len(self.steps):
-            fn = self._handlers.get(self.steps[idx])
-            if fn:
-                result = fn(data)
-                if result is not None:
-                    data = result
-            idx += 1
-            if self._pending_feedback:
-                target = self._pending_feedback
-                self._pending_feedback = None
-                iterations += 1
-                if iterations > max_iterations:
-                    raise RuntimeError("Feedback loop exceeded max iterations")
-                idx = self.steps.index(target)
-        return data
-```
+- 11 个模拟案例：F1=91.9%, Precision=100%, Recall=85%
+- 局限：仅识别已知维度/链路内根因；独立变量（服务器故障等）需定性分析 + 因果推断
+- 效果取决于 M7 指标体系覆盖度和 M1 数据质量
 
 ---
 
-## Complete Diagnostic Pipeline (All Mechanisms)
+## 场景 B：数据质量检查
 
-```
-                    ┌──────────────────────────────┐
-                    │   M7 指标体系 (贯穿始终)        │
-                    │   Indicator registration +     │
-                    │   relationships + usage guides  │
-                    └──────────────┬───────────────┘
-                                   │
-  ┌────────────────────────────────┼────────────────────────────────┐
-  │  Layer 1: 数据资源化            │                                │
-  │                                ▼                                │
-  │  M1 主数据生命周期               M2 数据工厂流水线                  │
-  │  IDENTIFY → STANDARDIZE         STANDARD → COLLECT → DEVELOP     │
-  │  → CLEAN → PUBLISH → ARCHIVE   → USE → DELIVER → OPERATE         │
-  │                                (with feedback loops)             │
-  │  M1 数据质量五性检查                                              │
-  │  完整性/唯一性/有效性/准确性/一致性                                  │
-  └─────────────────────────────────────────────────────────────────┘
-                                   │
-                                   ▼
-  ┌─────────────────────────────────────────────────────────────────┐
-  │  Layer 2: 数据资产化                                              │
-  │  M5 数据资产管理闭环                                              │
-  │  RESOURCE → ASSET → OPERATE (with rollback)                     │
-  └─────────────────────────────────────────────────────────────────┘
-                                   │
-                                   ▼
-  ┌─────────────────────────────────────────────────────────────────┐
-  │  Layer 3: 数据驱动决策 ★                                          │
-  │                                                                  │
-  │  M3 CRISP-DM 分析流程                                            │
-  │  QUESTION → PREPARE → UNDERSTAND → MODEL → EVALUATE → DEPLOY    │
-  │                                                                  │
-  │  M4 ★ 异动归因引擎 (核心)                                         │
-  │  ┌─────────────────────────────────────────────────────────┐    │
-  │  │ 1. Detect anomaly (ΔY significant?)                     │    │
-  │  │ 2. Choose decomposition: additive / multiplicative /    │    │
-  │  │    ratio (based on metric formula)                      │    │
-  │  │ 3. Compute contribution rates (MECE-compliant)          │    │
-  │  │ 4. Multi-level drill-down with decision tree            │    │
-  │  │    (variance-based info gain for continuous contribs)   │    │
-  │  │ 5. CCP post-pruning (remove spurious splits)            │    │
-  │  │ 6. Output root cause paths + contribution rankings      │    │
-  │  └─────────────────────────────────────────────────────────┘    │
-  └─────────────────────────────────────────────────────────────────┘
+当用户问"检查这份数据质量""这批数据有什么问题"时：
+
+```python
+from master_data import DataQualityChecker
+
+checker = DataQualityChecker(
+    required_fields=["name", "category"],                          # 必填字段
+    unique_key="code",                                              # 唯一键
+    accuracy_rules={"category": {"customer", "supplier", "product"}}, # 合法值集合
+    consistency_fields=["name", "category"],                       # 跨记录一致性检查
+)
+issues = checker.check(records)
+# 返回: {"completeness": [...], "uniqueness": [...], "validity": [...],
+#        "accuracy": [...], "consistency": [...]}
 ```
 
----
+**五性优先级（修数顺序）**：
 
-## Quick Diagnosis Checklist
-
-### M4 Anomaly Attribution
-- [ ] Determine metric formula type (additive / multiplicative / ratio)
-- [ ] Run decomposition, check which factor dominates ΔY
-- [ ] Build `Record` list with dimension combinations and contributions
-- [ ] Run decision tree with `max_depth` appropriate for business dimensions
-- [ ] Apply CCP pruning if tree is complex (`ccp_alpha=1e-3` as default)
-- [ ] Report top-N root cause paths with contribution ranking
-
-### M7 Indicator System
-- [ ] Map business goals → result indicators
-- [ ] Map operational model → operation indicators
-- [ ] Map controllable factors → process indicators
-- [ ] Map uncontrollable factors → monitor indicators
-- [ ] Register indicators with value levels (Describe/Explain/Predict/Improve)
-- [ ] Link parent→child decomposition relationships (idempotent)
-
-### M1 Data Quality
-- [ ] Define required fields and unique key
-- [ ] Define accuracy validation rules (sets or callables)
-- [ ] Define consistency fields (same-key fields must match)
-- [ ] Run `check()` and categorize issues by 5 dimensions
-- [ ] Prioritize: completeness > uniqueness > accuracy > consistency > validity
+| 优先级 | 维度 | 检查内容 |
+|--------|------|---------|
+| 1 | completeness 完整性 | 必填字段非空 |
+| 2 | uniqueness 唯一性 | 唯一键不重复（缺键归完整性，不污染唯一性计数） |
+| 3 | accuracy 准确性 | 值在合法集合或通过校验函数 |
+| 4 | consistency 一致性 | 同一键指定字段跨记录取值一致 |
+| 5 | validity 有效性 | 编码格式等基础规则 |
 
 ---
 
-## Core Principles
+## 场景 C：指标体系搭建
 
-1. **MECE (Mutually Exclusive, Collectively Exhaustive)**: All decompositions must be complete. Σ contrib_i = ΔY always holds.
-2. **Simpson's Paradox Guard**: Ratio decomposition separates level effect from mix effect to avoid reversed conclusions.
-3. **CCP Pruning Prevents Overfitting**: Without pruning, the decision tree will split on noise. Start with `ccp_alpha=1e-3`.
-4. **Standard Before Platform**: Define master data standards (M1) before building governance pipelines (M2).
-5. **Closed-Loop Operations**: Governance (M2) and asset management (M5) are ongoing processes, not one-time projects. All mechanisms support rollback/feedback.
+当用户问"帮我建立/梳理指标体系"时：
 
-## Model Performance (Reference)
+```python
+from indicator_system import Indicator, IndicatorSystem, IndicatorKind, ValueLevel
 
-From the source documentation (11 simulated cases):
-- **F1 Score**: 91.9%
-- **Precision**: 100%
-- **Recall**: 85%
+system = IndicatorSystem()
 
-Limitations:
-- Only identifies root causes within known dimensions and decomposition chains
-- Independent variables (e.g., server outages) require qualitative analysis + causal inference
-- Actual performance depends on data quality and dimension coverage
+# 注册指标: 名称, 类型, 价值层级, 使用指南
+system.register(Indicator("GMV", IndicatorKind.RESULT,
+    [ValueLevel.DESCRIBE, ValueLevel.EXPLAIN], "总成交金额"))
+system.register(Indicator("UV", IndicatorKind.PROCESS,
+    [ValueLevel.DESCRIBE], "访客数"))
+system.register(Indicator("转化率", IndicatorKind.PROCESS,
+    [ValueLevel.EXPLAIN], "UV→下单转化"))
+
+# 建立上下游分解关系（幂等，可多次调用）
+system.link("GMV", "UV")
+system.link("GMV", "转化率")
+
+desc = system.describe()
+# 每个指标输出: kind, value_levels, max_level, downstream
+```
+
+**业务 → 指标映射规则**：
+
+| 业务输入 | 指标类型 | 示例 |
+|---------|---------|------|
+| 业务目标 | `RESULT` 结果指标 | GMV, 收入 |
+| 运营模式 | `OPERATION` 运营指标 | DAU, 留存率 |
+| 可控因素 | `PROCESS` 过程指标 | CTR, 转化率 |
+| 不可控因素 | `MONITOR` 监控指标 | 市场温度, 竞品价格 |
+
+**四层价值（由低到高）**：DESCRIBE（描述现状）→ EXPLAIN（分析原因）→ PREDICT（预测未来）→ IMPROVE（改善未来）
 
 ---
 
-## Common Patterns & Anti-Patterns
+## 场景 D：主数据生命周期管理
 
-| ✅ Do | ❌ Don't |
-|-------|---------|
-| Use overall log mean for multiplicative weight (LMDI) | Use per-factor log mean (degenerates to simple difference) |
-| Separate level/mix effects in ratio decomposition | Compare raw ratios across dimension values directly |
-| Apply CCP pruning with α > 0 for production | Run unpruned trees in automated dashboards |
-| Check unique key existence before dedup counting | Count missing keys as uniqueness violations |
-| Use variance (not entropy) for continuous contribution values | Apply discrete entropy to continuous contribution rates |
+当用户问"管理主数据状态流转""追踪数据生命周期"时：
 
-## References
+```python
+from master_data import MasterData, MasterDataLifecycle, MDMStage
 
-- [M4 Anomaly Attribution — Full Reference](references/m4-anomaly-attribution.md) — Complete algorithm specification
-- [M1 Data Quality — Full Reference](references/m1-data-quality.md) — 5-dimension quality framework details
-- [M7 Indicator System — Full Reference](references/m7-indicator-system.md) — Indicator taxonomy and design methodology
-- [Complete Pipeline — Full Reference](references/complete-pipeline.md) — M1-M7 integration architecture
+lifecycle = MasterDataLifecycle()
+lifecycle.register(MasterData(code="CUST001", name="客户A", category="customer"))
+lifecycle.transition("CUST001", MDMStage.STANDARDIZE)  # 识别 → 标准
+lifecycle.transition("CUST001", MDMStage.CLEAN)         # 标准 → 清洗
+lifecycle.transition("CUST001", MDMStage.PUBLISH)       # 清洗 → 发布
+# 非法流转抛出 ValueError
+```
+
+**状态流转**：IDENTIFY → STANDARDIZE → CLEAN → PUBLISH → ARCHIVE，清洗和发布均允许回退，体现闭环运营。
+
+---
+
+## 场景 E：数据治理流水线
+
+当用户问"编排数据处理流水线""标准化数据治理流程"时：
+
+`scripts/governance.py` 包含四套机制：
+
+| 类 | 机制 | 用途 |
+|----|------|------|
+| `DataFactoryPipeline` | M2 数据工厂 | 六步流水线（标准设计→采集→开发→使用→交付→运维），支持 `feedback_to()` 反馈回路 |
+| `AnalysisWorkflow` | M3 CRISP-DM | 六步法（商业问题→数据准备→数据理解→建模→评估→部署） |
+| `DataAssetLifecycle` | M5 数据资产 | 资源化→资产化→运营，支持闭环回退 |
+| `DigitalResourceRegistry` + `ComponentMarket` | M6 数字资源 | 总账本 + 组件超市 |
+
+---
+
+## 场景 F：多模块协同（完整诊断链路）
+
+```python
+import sys; sys.path.insert(0, '<skill_dir>/scripts')
+
+# ① 数据质量检查 (M1)
+from master_data import DataQualityChecker
+checker = DataQualityChecker(required_fields=[...], unique_key="id")
+issues = checker.check(raw_records)
+
+# ② 指标体系建立 (M7)
+from indicator_system import IndicatorSystem, Indicator
+system = IndicatorSystem()
+system.register(Indicator("GMV", ...))
+system.link("GMV", "UV")
+
+# ③ 异动归因 (M4)
+from anomaly_attribution import multiplicative_contribution, Record, attribute_anomaly
+result = multiplicative_contribution(current, previous)
+# → 定位主要贡献因子，再下钻
+paths = attribute_anomaly(records, max_depth=2, top_n=3, ccp_alpha=1e-3)
+
+# ④ 治理流水线 (M2)
+from governance import DataFactoryPipeline, FactoryStage
+pipe = DataFactoryPipeline()
+pipe.register(FactoryStage.STANDARD, standard_handler)
+pipe.run(payload)
+```
+
+**落地顺序建议**：M7（指标体系）→ M1/M2（治理底座）→ M3/M4（分析归因）→ M5/M6（资产与规模化）
+
+---
+
+## Anti-Patterns（常见错误）
+
+| ❌ Don't | ✅ Do Instead |
+|----------|---------------|
+| 乘法拆解用单因子对数均值加权 | 用**整体**对数均值 L(Y_cur, Y_prev) 加权 |
+| 比率分析直接比较各维度原始比率 | 分离 level（水平效应）和 mix（结构效应） |
+| 生产环境决策树不剪枝 | 使用 `ccp_alpha=1e-3` 剔除噪声分裂 |
+| 缺唯一键计入唯一性问题 | 归入完整性问题（缺键 ≠ 重复，不污染计数） |
+| 贡献率连续值用离散熵做不纯度 | 用方差（MSE）更适配连续贡献率场景 |
+| 一次性项目思维做数据治理 | 所有机制均支持回退/反馈的闭环运营 |
+
+## Quick Checklist
+
+### M4 异动归因
+- [ ] 确定指标公式类型（加法/乘法/比率）
+- [ ] 运行拆解，定位主导贡献因子
+- [ ] 构建 `Record` 列表（维度组合 + 贡献率）
+- [ ] 决策树下钻，`max_depth` = 业务维度数
+- [ ] 应用 CCP 剪枝（默认 `ccp_alpha=1e-3`）
+- [ ] 输出 Top-N 根因路径 + 贡献率排序
+
+### M1 数据质量
+- [ ] 定义 required_fields 和 unique_key
+- [ ] 定义 accuracy_rules（集合或校验函数）
+- [ ] 定义 consistency_fields（跨记录一致性字段）
+- [ ] 运行 check()，按五维分类问题
+- [ ] 按优先级修复：完整性 > 唯一性 > 准确性 > 一致性 > 有效性
+
+### M7 指标体系
+- [ ] 业务目标 → RESULT 结果指标
+- [ ] 运营模式 → OPERATION 运营指标
+- [ ] 可控因素 → PROCESS 过程指标
+- [ ] 不可控因素 → MONITOR 监控指标
+- [ ] 注册指标并标注价值层级（Describe/Explain/Predict/Improve）
+- [ ] link() 建立上下游分解关系（幂等调用）
+
+---
+
+## 注意事项
+
+1. **所有脚本使用纯 Python 标准库**，无需 pip install 任何依赖
+2. **使用前需将 scripts/ 目录加入 sys.path**：`sys.path.insert(0, '<skill_dir>/scripts')`
+3. **M4 异动归因引擎的模型效果**（F1=91.9%, Precision=100%, Recall=85%）来自源文档模拟测试，实际效果取决于数据质量和维度覆盖度
+4. **本框架为逻辑参考实现**，生产落地需结合具体数据平台做工程化封装
+5. **指标拆解遵循 MECE 原则**（相互独立、完全穷尽），贡献率之和恒等于总变动
+6. **比率型拆解特别适用于规避辛普森悖论**，当整体比率变化趋势与各分组趋势矛盾时优先使用
+
+## 参考文档
+
+各机制详细方法论说明（含 Mermaid 流程图、输入输出规格、与源文档映射）位于 `references/` 目录：
+
+| 文档 | 对应机制 | 内容 |
+|------|----------|------|
+| `00-数据处理机制总览.md` | 全部 | 机制全景、衔接关系、设计原则、落地建议 |
+| `01-主数据全生命周期管理机制.md` | M1 | 七星阵+九阳真经、四架构、清洗三阶段 |
+| `02-数据治理闭环-数据工厂机制.md` | M2 | 六步流水线、反馈回路设计 |
+| `03-数据分析流程机制.md` | M3 | CRISP-DM 六步法、统一用户标签体系 |
+| `04-异动归因之指标拆解引擎机制.md` | M4 ★ | LMDI 公式推导、CCP 剪枝原理、模型表现 |
+| `05-数据资产管理闭环机制.md` | M5 | 资源化到资产化双过程、资产闭环运营 |
+| `06-数字资源一体化管理与八横四纵机制.md` | M6 | 八横四纵协同架构、三融五跨 |
+| `07-指标体系构建与运营机制.md` | M7 | 四层价值、四种类型、关联关系管理 |
