@@ -1,6 +1,6 @@
 ---
 name: enterprise-data-mechanisms
-description: 企业级数据处理机制框架，提供异动归因分析、数据质量校验、指标体系构建、数据治理流水线等能力。This skill should be used when the user needs anomaly attribution analysis, metric decomposition, contribution rate calculation, decision tree root cause localization, data quality checking, indicator system construction, master data lifecycle management, or data governance pipeline orchestration. Keywords: 异动归因, 归因分析, 指标拆解, 贡献率, 根因定位, LMDI, 辛普森悖论, 数据质量, 指标体系, 主数据, 数据治理, CRISP-DM. Pure Python standard library, zero dependencies.
+description: 企业级数据处理机制框架，提供异动归因分析、数据质量校验、指标体系构建、数据治理流水线等能力。This skill should be used when the user needs anomaly attribution analysis, metric decomposition, contribution rate calculation, decision tree root cause localization, data quality checking, indicator system construction, master data lifecycle management, or data governance pipeline orchestration. Keywords: 异动归因, 归因分析, 指标拆解, 贡献率, 根因定位, LMDI, 辛普森悖论, 数据质量, 指标体系, 主数据, 数据治理, CRISP-DM, 诊断层, 指标预警, 根因路径, 自动诊断, BI归因. Pure Python standard library, zero dependencies.
 agent_created: true
 license: MIT
 metadata:
@@ -16,6 +16,8 @@ metadata:
 # 企业级数据处理机制框架（Enterprise Data Mechanisms）
 
 从 6 份企业数据治理实战文档中提炼出的 7 个可复用数据处理机制（M1–M7），形成一条完整的诊断链路：
+
+**首选落地场景：企业数据中台诊断层。** 在已建数仓、有指标体系的组织里，把本框架作为 BI 工作流的「诊断引擎」嵌入，自动对指标预警做根因诊断（把"人看数找原因"变成"机器自动输出根因路径"）。详见 [场景 G](#场景-g数据中台诊断层首选落地场景)。
 
 ```
 数据是什么? → 数据干净吗? → 指标怎么关联? → 为什么异动?
@@ -35,6 +37,7 @@ metadata:
 | "数据质量太差 / 主数据混乱" | 数据干净吗 | M1 质量检查 → [场景 B](#场景-b数据质量检查) |
 | "想做数据治理 / 流水线" | 数据是什么 | M1 生命周期 → M2 数据工厂 → [场景 D/E](#场景-d主数据生命周期管理) |
 | "端到端做个完整分析" | 全链路 | M1 质量 → M7 指标 → M4 归因 → [场景 F](#场景-f多模块协同使用) |
+| "嵌入 BI 做自动诊断 / 指标预警自动归因" | 诊断层 | M1+M7+M4 适配器 → [场景 G](#场景-g数据中台诊断层首选落地场景) |
 
 ---
 
@@ -280,6 +283,53 @@ pipe.run(payload)
 ```
 
 **落地顺序建议**：M7（指标体系）→ M1/M2（治理底座）→ M3/M4（分析归因）→ M5/M6（资产与规模化）
+
+---
+
+## 场景 G：数据中台诊断层（首选落地场景）★
+
+把 M1 + M7 + M4 封装为可嵌入 BI 工作流的薄壳 `scripts/diagnostic_layer_adapter.py`，对外只暴露一个 `diagnose(event)` 入口。
+
+**核心协同（M1 闸门 → M7 先验 → M4 归因）：**
+- M1 `DataQualityChecker` 作为**数据可信度闸门**：脏数据不进归因
+- M7 `IndicatorSystem` 提供**维度先验与价值抓手**：让 M4 下钻有方向
+- M4 `attribute_anomaly` 是**异动归因引擎**：产出根因路径
+
+**输入契约（AlertEvent）— 单入口调用：**
+
+```python
+import sys; sys.path.insert(0, '<skill_dir>/scripts')
+from diagnostic_layer_adapter import AlertEvent, diagnose
+
+event = AlertEvent(
+    metric="GMV",
+    decomposition="multiplicative",                 # additive | multiplicative | ratio
+    current={"UV": 900, "转化率": 0.18, "客单价": 3.0},
+    previous={"UV": 1000, "转化率": 0.20, "客单价": 3.0},
+    dim_records=[{"dims": {"端型": "APP", "渠道": "自然"}, "contribution": 0.58}, ...],
+    raw_records=[...],                               # 原始数据，供 M1 校验
+    quality_config={"required_fields": ["name"], "unique_key": "code"},
+    indicator_system=sys_gmv,                       # 预建指标血缘（M7），生产中由既有指标体系载入
+)
+card = diagnose(event)
+print(card.summary)        # 自然语言根因结论，可直接推送 IM / 渲染进 BI 看板
+print(card.root_paths)     # 维度级根因路径
+```
+
+**输出契约（RootCauseCard）**：
+
+| 字段 | 含义 |
+|------|------|
+| `factor_contrib` | 因子级贡献（加法/乘法） |
+| `root_paths` | 维度级根因路径 |
+| `quality_score` | 数据质量分 |
+| `data_reliable` | 可信闸门（False 时结论仅供参考） |
+| `value_lever` | M7 最高价值层级抓手（如 improve） |
+| `summary` | 自然语言摘要（可直接推送 IM） |
+
+**工程化外壳（外部提供，非本框架范围）**：调度（cron / 流式）、告警（钉钉 / 企微 / 邮件）、数仓取数（SQL / JDBC）。本框架定位为「逻辑参考实现」，外壳只需把取数结果映射为 `AlertEvent` 即可接入。
+
+> **运行演示**：`python scripts/diagnostic_layer_adapter.py` 内置 GMV 环比下跌预警示例，验证 M1→M7→M4 全链路贯通（自动检出数据质量问题并标记存疑，同时定位根因）。
 
 ---
 
