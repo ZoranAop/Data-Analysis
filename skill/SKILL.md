@@ -24,7 +24,7 @@ metadata:
    (M1/M6)      (M1 Quality)     (M7)             (M4 ★)
 ```
 
-每个机制均提供纯 Python 标准库参考实现（`scripts/`），零依赖、可直接 import 执行。
+每个机制均提供纯 Python 标准库参考实现（`src/data_mechanisms/`），零依赖、可直接 import 执行。
 
 ## MANDATORY WORKFLOW — Follow These Steps In Order
 
@@ -59,10 +59,10 @@ metadata:
 
 ### A2. 执行脚本
 
-所有脚本位于 `scripts/` 目录，使用前加入路径：
+所有脚本位于 `src/data_mechanisms/` 目录，使用前加入路径：
 
 ```python
-import sys; sys.path.insert(0, '<skill_dir>/scripts')
+import sys; sys.path.insert(0, '<project_root>/src')
 ```
 
 **加法拆解**（满足 Σ 贡献ᵢ = ΔY，MECE）：
@@ -242,7 +242,7 @@ lifecycle.transition("CUST001", MDMStage.PUBLISH)       # 清洗 → 发布
 
 当用户问"编排数据处理流水线""标准化数据治理流程"时：
 
-`scripts/governance.py` 包含四套机制：
+`src/data_mechanisms/governance.py` 包含四套机制：
 
 | 类 | 机制 | 用途 |
 |----|------|------|
@@ -256,7 +256,7 @@ lifecycle.transition("CUST001", MDMStage.PUBLISH)       # 清洗 → 发布
 ## 场景 F：多模块协同（完整诊断链路）
 
 ```python
-import sys; sys.path.insert(0, '<skill_dir>/scripts')
+import sys; sys.path.insert(0, '<project_root>/src')
 
 # ① 数据质量检查 (M1)
 from master_data import DataQualityChecker
@@ -288,7 +288,7 @@ pipe.run(payload)
 
 ## 场景 G：数据中台诊断层（首选落地场景）★
 
-把 M1 + M7 + M4 封装为可嵌入 BI 工作流的薄壳 `scripts/diagnostic_layer_adapter.py`，对外只暴露一个 `diagnose(event)` 入口。
+把 M1 + M7 + M4 封装为可嵌入 BI 工作流的薄壳 `src/data_mechanisms/diagnostic_layer_adapter.py`，对外只暴露一个 `diagnose(event)` 入口。
 
 **核心协同（M1 闸门 → M7 先验 → M4 归因）：**
 - M1 `DataQualityChecker` 作为**数据可信度闸门**：脏数据不进归因
@@ -298,7 +298,7 @@ pipe.run(payload)
 **输入契约（AlertEvent）— 单入口调用：**
 
 ```python
-import sys; sys.path.insert(0, '<skill_dir>/scripts')
+import sys; sys.path.insert(0, '<project_root>/src')
 from diagnostic_layer_adapter import AlertEvent, diagnose
 
 event = AlertEvent(
@@ -329,7 +329,7 @@ print(card.root_paths)     # 维度级根因路径
 
 **工程化外壳（外部提供，非本框架范围）**：调度（cron / 流式）、告警（钉钉 / 企微 / 邮件）、数仓取数（SQL / JDBC）。本框架定位为「逻辑参考实现」，外壳只需把取数结果映射为 `AlertEvent` 即可接入。
 
-> **运行演示**：`python scripts/diagnostic_layer_adapter.py` 内置 GMV 环比下跌预警示例，验证 M1→M7→M4 全链路贯通（自动检出数据质量问题并标记存疑，同时定位根因）。
+> **运行演示**：`python src/data_mechanisms/diagnostic_layer_adapter.py` 内置 GMV 环比下跌预警示例，验证 M1→M7→M4 全链路贯通（自动检出数据质量问题并标记存疑，同时定位根因）。
 
 ---
 
@@ -363,7 +363,7 @@ L1 微卡层（scenarios.py）                    L2 组合层（combine.py）
 ### H3. L1 适配器调用
 
 ```python
-import sys; sys.path.insert(0, '<skill_dir>/scripts')
+import sys; sys.path.insert(0, '<project_root>/src')
 from scenarios import (
     scenario_community_card, scenario_intersection_card,
     scenario_pm25_card, scenario_bus_card, scenario_market_card,
@@ -418,7 +418,7 @@ print(com.summarize(cards))
 | 季节性复合压力 | 环保 + 公交 + 物价 | 供暖/天气/物流三重叠加 | 环保科+公交+市监 |
 | 交通-公交协同恶化 | 交通 + 公交 | 路网饱和致公交无法正点 | 交管科 + 公交科 |
 
-> **运行演示**：`python scripts/combine.py` 内置 5 张微卡聚合、6 条规则匹配、3 张协调单生成的完整自检，验证 L1→L2 全链路。
+> **运行演示**：`python src/data_mechanisms/combine.py` 内置 5 张微卡聚合、6 条规则匹配、3 张协调单生成的完整自检，验证 L1→L2 全链路。
 
 ---
 
@@ -463,7 +463,7 @@ print(com.summarize(cards))
 ## 注意事项
 
 1. **所有脚本使用纯 Python 标准库**，无需 pip install 任何依赖
-2. **使用前需将 scripts/ 目录加入 sys.path**：`sys.path.insert(0, '<skill_dir>/scripts')`
+2. **使用前需将 `src/` 目录加入 sys.path**：`sys.path.insert(0, '<project_root>/src')`
 3. **M4 异动归因引擎的模型效果**（F1=91.9%, Precision=100%, Recall=85%）来自源文档模拟测试，实际效果取决于数据质量和维度覆盖度
 4. **本框架为逻辑参考实现**，生产落地需结合具体数据平台做工程化封装
 5. **指标拆解遵循 MECE 原则**（相互独立、完全穷尽），贡献率之和恒等于总变动

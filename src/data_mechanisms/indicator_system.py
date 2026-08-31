@@ -64,6 +64,9 @@ class IndicatorSystem:
         levels = self._indicators[name].value_levels
         return max(levels, key=_VALUE_ORDER.index) if levels else None
 
+    def get_indicator(self, name: str) -> Optional[Indicator]:
+        return self._indicators.get(name)
+
     def describe(self) -> Dict[str, dict]:
         out: Dict[str, dict] = {}
         for n, i in self._indicators.items():

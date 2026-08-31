@@ -102,8 +102,8 @@ def diagnose(event: AlertEvent) -> RootCauseCard:
     value_lever: Optional[str] = None
     if event.indicator_system is not None:
         sys_obj = event.indicator_system
-        if event.metric in sys_obj._indicators:
-            ind = sys_obj._indicators[event.metric]
+        ind = sys_obj.get_indicator(event.metric)
+        if ind is not None:
             drill_hint = list(ind.downstream)
             ml = sys_obj.max_value_level(event.metric)
             value_lever = ml.value if ml else None
