@@ -286,7 +286,7 @@ pytest
 
 | 版本 | 日期 | 变更 |
 |------|------|------|
-| v1.3 | 2026-08-31 | 工程化完善：① 修复 SKILL.md 中 `scripts/` 路径引用为 `src/data_mechanisms/`；② `IndicatorSystem` 新增 `get_indicator()` 公开方法，消除外部对 `_indicators` 私有属性的直接访问；③ 新增 `tests/test_diagnostic_layer.py`（7 项）覆盖诊断层适配器 M1→M7→M4 全链路；④ 新增 `tests/test_combine.py`（12 项）覆盖聚合/综合征检测/协调单/自定义规则；⑤ 新增 `.github/workflows/ci.yml`，支持 Python 3.9~3.12 自动化测试；⑥ 测试套件从 42 项增至 59 项 |
+| v1.3 | 2026-08-31 | 工程化完善与渲染升级：① 修复 SKILL.md 中 `scripts/` 路径引用为 `src/data_mechanisms/`；② `IndicatorSystem` 新增 `get_indicator()` 公开方法，消除外部对 `_indicators` 私有属性的直接访问；③ 新增 `tests/test_diagnostic_layer.py`（7 项）覆盖诊断层适配器 M1→M7→M4 全链路；④ 新增 `tests/test_combine.py`（12 项）覆盖聚合/综合征检测/协调单/自定义规则；⑤ 新增 `.github/workflows/ci.yml`，支持 Python 3.9~3.12 自动化测试；⑥ 测试套件从 42 项增至 59 项；⑦ README 渲染优化：补充目录结构、快速开始命令、机制清单表格、实景案例表格、多因子协同架构图、L2 实现路径代码示例 |
 | v1.2 | 2026-07-24 | 工程化修复：CCP 后剪枝、五性校验补齐、反馈回路、类型标注修正、测试套件 |
 | v1.1 | 2026-07-23 | 对照源文档优化：补充集成方式、下钻案例、政策引用等 |
 | v1.0 | 2026-07-23 | 初始版本：6 份文档解读 + 7 个机制规格 + Python 参考实现 |
